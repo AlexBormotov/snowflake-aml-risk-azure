@@ -1,0 +1,23 @@
+# Local-only planning material (method kit, original brief, grilling notes)
+ai-factory-kit/
+TASK.md
+GRILL.md
+
+# Secrets and local environment
+.env
+*.tfvars
+!*.tfvars.example
+.claude/settings.local.json
+
+# Terraform
+.terraform/
+*.tfstate
+*.tfstate.*
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+
+# OS
+.DS_Store
