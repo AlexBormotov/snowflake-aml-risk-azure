@@ -4,8 +4,10 @@ version = "0.1.0"
 description = "Customer Risk 360 / AML on Azure + Snowflake"
 requires-python = "==3.11.*"
 dependencies = [
+    "delta-spark==3.2.1",
     "numpy==2.4.6",
     "pyarrow==26.0.1",
+    "pyspark==3.5.5",
 ]
 
 [dependency-groups]

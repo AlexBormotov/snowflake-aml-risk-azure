@@ -146,6 +146,12 @@ change touches a file outside the lists above.
   `uv.lock` (`numpy==2.4.6`, `pyarrow==26.0.1`, which the approved approach requires), `Makefile` (`make gen`),
   `.gitignore` (`data/`). Rule for later units: dependency pins, a unit's own Make target and ignore entries for
   its outputs are part of the unit and do not need an amendment.
+- **A3 (WU-05, 2026-11-05), approved by owner.** Two deviations. (1) Deletes are tombstones, not physical
+  deletes: silver keeps `_is_deleted` and `_source_lsn`, and a change applies only when its LSN is newer. A physical
+  delete would let a replayed older insert resurrect the key, breaking the WU-12 replay condition; the current view
+  (`_is_deleted = false`) still excludes deleted rows, so the WU-05 condition holds. Downstream (WU-06, WU-07,
+  WU-08) reads the current view. (2) `docker/dev.Dockerfile` pre-resolves the Delta jars into the image's Ivy cache,
+  so each `docker run --rm` does not download them.
 
 ## Open facts carried to PLAN-002
 

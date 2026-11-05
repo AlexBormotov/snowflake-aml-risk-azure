@@ -20,4 +20,8 @@ WORKDIR /deps
 COPY pyproject.toml uv.lock .python-version ./
 RUN uv sync --frozen --no-install-project
 
+# Resolve the Delta jars into the Ivy cache now, so `docker run --rm` does not download them on every run.
+RUN /opt/venv/bin/python -c "from delta import configure_spark_with_delta_pip as c; \
+from pyspark.sql import SparkSession as S; c(S.builder.master('local[1]')).getOrCreate().stop()"
+
 WORKDIR /work

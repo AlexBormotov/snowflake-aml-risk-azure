@@ -11,7 +11,7 @@ IN_DEV := docker run --rm -v "$(HOST_DIR):/work" -w /work $(DEV_IMAGE)
 SCALE ?= small
 SEED ?= 42
 
-.PHONY: dev-image lint format test gen
+.PHONY: dev-image lint format test gen spark
 
 dev-image:
 	docker build -q -f docker/dev.Dockerfile -t $(DEV_IMAGE) . >/dev/null
@@ -27,3 +27,7 @@ test: dev-image
 
 gen: dev-image
 	$(IN_DEV) uv run --frozen python -m generator --scale $(SCALE) --seed $(SEED) --out data/generated
+
+spark: dev-image
+	$(IN_DEV) uv run --frozen python -m spark_jobs.bronze_to_silver --local \
+		--bronze data/generated/bronze/core_banking --silver data/silver/core_banking
