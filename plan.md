@@ -1,0 +1,141 @@
+---
+id: PLAN-001
+title: Local phase of SPEC-001 (WU-01 to WU-08)
+spec: SPEC-001
+research: docs/research/2026-11-05-local-slice.md
+owner: repository owner
+status: approved by owner on 2026-11-05, D1-D3 as recommended
+---
+
+# PLAN-001: Local phase of SPEC-001 (WU-01 to WU-08)
+
+Covers the work units that need no Azure. WU-09 to WU-14 get `PLAN-002` after the WU-09 smoke test, because their
+facts (Spark quota, Java version on Synapse, Delta-based Iceberg on a trial account) are only checkable live.
+
+## Pinned versions
+
+From the research record. Python 3.11 (Synapse 3.5 ships 3.11.11; `snowflake-connector-python` 5.x needs >= 3.11),
+`pyspark==3.5.5`, `delta-spark==3.2.1`, Java 11 in the container, `dbt-core==1.12.6`, `dbt-snowflake==1.12.5`,
+`automate_dv` 0.11.5, Terraform provider `snowflakedb/snowflake ~> 2.22`, `ruff==0.17.3`, `pytest==9.2.0`.
+
+## Decisions for the owner
+
+Each has a recommended option. Approving the plan approves the recommendations unless stated otherwise.
+
+**D1. Where local Spark runs.**
+- (a) Recommended: a dev container (`python:3.11` + Temurin 11). `make test` and `make spark` run pytest and Spark
+  jobs inside it. Matches the Linux CI agent and the Synapse Java 11 build; no `winutils.exe`.
+- (b) Natively on Windows with the installed Java 17: faster loop, but needs Hadoop `winutils.exe` and diverges from
+  Synapse and CI.
+- Reversal: either is a Makefile change.
+
+**D2. How tags and row access policies reach dbt-built tables.**
+dbt materialises tables with `CREATE OR REPLACE`, which drops tag assignments and policy attachments. Terraform
+resources (`snowflake_tag_association`) would drift on every `dbt build`.
+- (a) Recommended: Terraform owns the tag `PII`, the masking policy bound to it (`masking_policies` on
+  `snowflake_tag`), the row access policy and the mapping table. dbt attaches them in a post-hook macro driven by
+  column `meta` (`pii: true`) and model `meta` (`row_access: segment`), so attachment survives every rebuild.
+- (b) `snowflake_execute` in Terraform after each dbt run: couples two tools' run order and still loses on rebuild.
+- Reversal: remove the post-hook; policies stay defined but unattached.
+
+**D3. Terraform state for `infra/snowflake` before Azure exists.** Local state now, migrated with
+`terraform init -migrate-state` to the Azure backend in WU-10. Alternative (HCP Terraform) was rejected in Q12.
+
+## Work units
+
+Every unit lands as its own commit, reversible by `git revert`. Snowflake objects are additionally reversible by
+`terraform destroy` on `infra/snowflake`; dev data by dropping the `RAW` schema.
+
+### WU-01 Repository tooling
+- Files: `pyproject.toml`, `uv.lock`, `.python-version`, `Makefile`, `.gitattributes`, `.env.example`,
+  `docker/dev.Dockerfile`, `CLAUDE.md` (commands section only).
+- Approach: `uv` project, `ruff` for lint and format check, pytest. `make lint` and `make test` run inside the dev
+  container (D1a); the container mounts the repository.
+- Invariants: CI and a person run the same targets; all text files are LF.
+- Red check: `make lint test` fails on a deliberately introduced lint error and on a deliberately failing test
+  (negative control, done once and reverted).
+
+### WU-02 Core banking generator
+- Files: `generator/` (package), `tests/generator/`.
+- Approach: `numpy` RNG seeded once; customers with segment `RETAIL`/`SME`, accounts in EUR/USD/GBP, transactions
+  as transfers between accounts. 200 mule networks planted as fan-in/fan-out chains sharing devices and addresses;
+  labels written to `ground_truth/mule_accounts.parquet`. Output is a snapshot plus N change batches shaped like
+  `cdc.fn_cdc_get_net_changes_*` output (`__$start_lsn`, `__$operation` 1 delete / 2 insert / 4 update, data
+  columns), so bronze has the same shape locally and from ADF later. Amounts in `amount_minor` (int64).
+- Source control totals per batch: row count, `sum(amount_minor)` and key checksum per business date, computed from
+  the source state after the batch, written to `control_totals.parquet`.
+- Invariants: same seed gives byte-identical files; key checksum = sum over keys of
+  `int(md5(key)[:15], 16)` (fits NUMBER(38,0) and Spark `decimal(38,0)` without overflow at `large`).
+- Red check: tests for determinism, counts within 5%, 200 labelled networks, and at least one SCD2 change, one
+  backdated correction and one delete per batch.
+
+### WU-03 Snowflake account (person)
+- Owner creates the trial (Enterprise, Azure West Europe). Agent supplies `scripts/gen-keypair.sh` (RSA 2048,
+  PKCS#8, `-v2 aes-256-cbc`); private key goes to a git-ignored path, the public key to the Terraform variable.
+- Red check: `scripts/sf-ping.py` authenticates with `SNOWFLAKE_JWT` and prints the account identifier.
+
+### WU-04 Snowflake Terraform
+- Files: `infra/snowflake/*.tf`, `infra/snowflake/sql/`, `tests/snowflake/test_roles.py`.
+- Approach: provider `~> 2.22`, stable resources only (no `preview_features_enabled`): `snowflake_database`,
+  `snowflake_schema` (`RAW`, `VAULT`, `MART`, `AUDIT`, `GOVERNANCE`), `snowflake_warehouse` (XS, `auto_suspend = 60`),
+  `snowflake_resource_monitor`, `snowflake_account_role` x5, `snowflake_grant_privileges_to_account_role`,
+  `snowflake_service_user` for Terraform, dbt and the loader with `rsa_public_key`, `snowflake_tag` `PII` with
+  `masking_policies`, `snowflake_masking_policy` (clear for `AML_INVESTIGATOR`, masked otherwise),
+  `snowflake_row_access_policy` reading `GOVERNANCE.ROLE_SEGMENT_MAP`.
+- Invariants: no object is created by hand; `terraform plan` after `apply` shows no changes.
+- Red check: `make sf-test` queries a fixture table as each role: clear PII only for `AML_INVESTIGATOR`; zero `SME`
+  rows for `AML_ANALYST` mapped to `RETAIL`; warehouse `AUTO_SUSPEND = 60` under the monitor. Negative control: map
+  `AML_ANALYST` to both segments and the row test goes red.
+
+### WU-05 Spark bronze to silver
+- Files: `spark_jobs/` (package, no Synapse-specific imports), `tests/spark/`.
+- Approach: read bronze change rows, keep the last change per key by `__$start_lsn`, `MERGE` into silver Delta:
+  delete on operation 1, upsert on 2 and 4. Schema evolution through
+  `spark.databricks.delta.schema.autoMerge.enabled`. Tables created with `delta.enableDeletionVectors = false`
+  explicitly; no column mapping, row tracking or change data feed.
+- Invariants: MERGE is idempotent per batch; silver holds the current source state; the key checksum computed in
+  Spark (`conv(substr(md5(key),1,15),16,10)` cast to `decimal(38,0)`) equals the generator's.
+- Red check: tests for replaying a batch (counts and checksum unchanged), a new source column appearing in silver,
+  a delete removing the row, and checksum equality with the generator.
+
+### WU-06 Interim loader (dev only)
+- Files: `loader/load_dev.py`, `tests/loader/`.
+- Approach: snapshot silver to Parquet, `PUT` to a user stage, `COPY INTO RAW.<table>` with
+  `MATCH_BY_COLUMN_NAME`, truncate-and-load. Used only when the dbt variable `silver_source` is `raw`.
+- Invariants: loader is never called by `make demo` in the Azure phase.
+- Red check: `make load-dev` compares row counts and `sum(amount_minor)` with silver and exits non-zero on mismatch.
+
+### WU-07 dbt Data Vault and mart
+- Files: `dbt/` (project, `packages.yml` pinning `automate_dv` 0.11.5, `profiles.yml` reading env vars), `dbt/macros/`
+  (governance post-hook from D2).
+- Approach: sources switch on `var('silver_source')` (`raw` now, `iceberg` in PLAN-002). Staging with
+  `automate_dv.stage` (hash keys and hashdiffs, MD5); hubs `customer`, `account`, `transaction`; links
+  `customer_account`, `account_transaction`; satellites (customer SCD2 on address and segment, transaction
+  amount); `pit_customer`; `mart_customer_account_daily` with the customer segment as of each date from the PIT.
+- Invariants: models do not change when the source variable changes; money stays integer minor units.
+- Red check: `dbt build` with singular tests: the customer satellite holds both versions after an SCD2 change; the
+  mart changes only the date hit by a backdated correction; the governance post-hook leaves PII columns tagged and
+  the mart under the row access policy after a full rebuild.
+
+### WU-08 Reconciliation
+- Files: `reconcile/` (package), `dbt/models/audit/` or `infra/snowflake` for the audit table, `tests/reconcile/`.
+- Approach: per source and business date, read control totals (source), compute totals from silver (Spark) and the
+  mart (Snowflake), write one row per layer pair to `AUDIT.RECONCILIATION` with both values and a run id.
+- Invariants: comparisons are exact integer equality; the first differing layer is named.
+- Red check: clean run exits 0; negative control alters one cent in the mart and the run exits non-zero naming
+  `mart`.
+
+## Execution order
+
+WU-01, then WU-02 and WU-03 in parallel, then WU-05 with WU-04, then WU-06, WU-07, WU-08. Each unit's red check runs
+before its commit.
+
+## Stop conditions
+
+Work stops and this plan returns to the owner if: a pinned version proves incompatible; `automate_dv` fails on dbt
+1.12 (fallback candidate: `datavault4dbt`, which has no bridge macro); a policy cannot be attached as in D2; or a
+change touches a file outside the lists above.
+
+## Open facts carried to PLAN-002
+
+Synapse deletion-vector default and Java version; Delta-based Iceberg tables on a trial account.
