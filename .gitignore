@@ -9,6 +9,9 @@ GRILL.md
 !*.tfvars.example
 .claude/settings.local.json
 
+# Generated synthetic data
+data/
+
 # Terraform
 .terraform/
 *.tfstate

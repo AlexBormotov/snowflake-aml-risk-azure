@@ -142,6 +142,10 @@ change touches a file outside the lists above.
   `tests/test_repository.py`, because pytest exits 5 when no test is collected, so `make test` cannot be green
   without one; it checks the WU-01 invariant that tracked text files are LF. `.gitignore` gained
   `.pytest_cache/` and `.ruff_cache/`.
+- **A2 (WU-02, 2026-11-05), approved by owner, including the rule.** Files outside the WU-02 list: `pyproject.toml` and
+  `uv.lock` (`numpy==2.4.6`, `pyarrow==26.0.1`, which the approved approach requires), `Makefile` (`make gen`),
+  `.gitignore` (`data/`). Rule for later units: dependency pins, a unit's own Make target and ignore entries for
+  its outputs are part of the unit and do not need an amendment.
 
 ## Open facts carried to PLAN-002
 
