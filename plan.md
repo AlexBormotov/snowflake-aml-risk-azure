@@ -136,6 +136,13 @@ Work stops and this plan returns to the owner if: a pinned version proves incomp
 1.12 (fallback candidate: `datavault4dbt`, which has no bridge macro); a policy cannot be attached as in D2; or a
 change touches a file outside the lists above.
 
+## Amendments
+
+- **A1 (WU-01, 2026-11-05), approved by owner.** Two files outside the WU-01 list were needed:
+  `tests/test_repository.py`, because pytest exits 5 when no test is collected, so `make test` cannot be green
+  without one; it checks the WU-01 invariant that tracked text files are LF. `.gitignore` gained
+  `.pytest_cache/` and `.ruff_cache/`.
+
 ## Open facts carried to PLAN-002
 
 Synapse deletion-vector default and Java version; Delta-based Iceberg tables on a trial account.

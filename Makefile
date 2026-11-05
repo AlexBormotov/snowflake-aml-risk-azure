@@ -1,0 +1,23 @@
+SHELL := bash
+
+# Git Bash on Windows rewrites POSIX paths passed to docker; keep them as written.
+export MSYS_NO_PATHCONV := 1
+
+DEV_IMAGE := aml-risk-dev
+# `pwd -W` gives a Windows path under Git Bash; plain `pwd` elsewhere.
+HOST_DIR := $(shell pwd -W 2>/dev/null || pwd)
+IN_DEV := docker run --rm -v "$(HOST_DIR):/work" -w /work $(DEV_IMAGE)
+
+.PHONY: dev-image lint format test
+
+dev-image:
+	docker build -q -f docker/dev.Dockerfile -t $(DEV_IMAGE) . >/dev/null
+
+lint: dev-image
+	$(IN_DEV) bash -c "uv run --frozen ruff check . && uv run --frozen ruff format --check ."
+
+format: dev-image
+	$(IN_DEV) uv run --frozen ruff format .
+
+test: dev-image
+	$(IN_DEV) uv run --frozen pytest
