@@ -5,6 +5,7 @@ GRILL.md
 
 # Secrets and local environment
 .env
+.secrets/
 *.tfvars
 !*.tfvars.example
 .claude/settings.local.json

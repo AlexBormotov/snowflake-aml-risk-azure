@@ -128,7 +128,7 @@ Every unit lands as its own commit, reversible by `git revert`. Snowflake object
 ## Execution order
 
 WU-01, then WU-02 and WU-03 in parallel, then WU-05 with WU-04, then WU-06, WU-07, WU-08. Each unit's red check runs
-before its commit.
+before its commit. Superseded by A4: live red checks run in the final window.
 
 ## Stop conditions
 
@@ -152,6 +152,26 @@ change touches a file outside the lists above.
   (`_is_deleted = false`) still excludes deleted rows, so the WU-05 condition holds. Downstream (WU-06, WU-07,
   WU-08) reads the current view. (2) `docker/dev.Dockerfile` pre-resolves the Delta jars into the image's Ivy cache,
   so each `docker run --rm` does not download them.
+- **A4 (all units, 2026-11-06), approved by owner.** Everything that can run locally and for free is built first;
+  every check that needs a Snowflake trial or Azure runs in one final live window of about one day, which also
+  covers fixes, screenshots and the video. Reason: the Snowflake trial and the Azure credit each last 30 days, and
+  `plan.md` had started the trial (WU-03) before any code needed it.
+  - The `Done when` conditions in `spec.md` are unchanged; only when they are checked moves. Before the window each
+    unit is committed with its local checks green: `terraform validate` and `terraform fmt -check` for
+    `infra/snowflake`, unit tests for Python, dbt on Postgres (below). A unit's live red check is marked pending in
+    its commit message and run in the window.
+  - WU-03 ships its scripts now: `scripts/gen-keypair.sh` and `scripts/sf_ping.py` (underscore instead of the
+    planned `sf-ping.py`, a valid module name), `make sf-ping`, the `snowflake-connector-python==5.1.0` pin,
+    `.secrets/` in `.gitignore`, a note in `.env.example` that the key path is repository-relative. The trial is
+    created at the start of the window.
+  - WU-07 adds a local Postgres target for dbt: `dbt-postgres` pinned next to `dbt-snowflake`, a `postgres`
+    container started by `make pg-up` on a Docker network shared with the dev image, a `local` target in
+    `dbt/profiles.yml`, and `make dbt-build-local`. `automate_dv` supports Postgres, so hubs, links, satellites, the
+    PIT, the mart and their tests run locally. The silver tables reach Postgres from local silver (the `raw` source
+    shape). Snowflake-only parts (tags, masking, row access post-hook) are skipped on Postgres by adapter check and
+    are verified only in the window. Models stay adapter-neutral where `automate_dv` allows; any
+    adapter-specific SQL is isolated in macros dispatched by adapter.
+  - WU-08 reconciliation runs locally against Postgres for the mart layer, and against Snowflake in the window.
 
 ## Open facts carried to PLAN-002
 
