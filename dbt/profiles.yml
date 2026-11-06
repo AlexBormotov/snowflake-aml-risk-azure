@@ -1,0 +1,26 @@
+# No secrets here: every credential comes from the environment (.env, see .env.example).
+aml_risk:
+  target: local
+  outputs:
+    # Local Postgres from `make pg-up` (plan.md A4): reachable only on the Docker network, trust auth.
+    local:
+      type: postgres
+      host: "{{ env_var('PGHOST', 'localhost') }}"
+      port: "{{ env_var('PGPORT', '5432') | as_number }}"
+      user: "{{ env_var('PGUSER', 'aml') }}"
+      password: "{{ env_var('PGPASSWORD', '') }}"
+      dbname: "{{ env_var('PGDATABASE', 'aml') }}"
+      schema: public
+      threads: 4
+    # Snowflake, key-pair auth as TRANSFORMER (infra/snowflake).
+    dev:
+      type: snowflake
+      account: "{{ env_var('SNOWFLAKE_ACCOUNT', '') }}"
+      user: "{{ env_var('DBT_SNOWFLAKE_USER', env_var('SNOWFLAKE_USER', '')) }}"
+      private_key_path: "{{ env_var('SNOWFLAKE_PRIVATE_KEY_PATH', '') }}"
+      private_key_passphrase: "{{ env_var('SNOWFLAKE_PRIVATE_KEY_PASSPHRASE', '') }}"
+      role: TRANSFORMER
+      warehouse: "{{ env_var('SNOWFLAKE_WAREHOUSE', 'AML_WH') }}"
+      database: "{{ env_var('SNOWFLAKE_DATABASE', 'AML') }}"
+      schema: VAULT
+      threads: 4

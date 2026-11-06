@@ -1,0 +1,41 @@
+name: aml_risk
+version: "0.1.0"
+config-version: 2
+profile: aml_risk
+
+model-paths: ["models"]
+macro-paths: ["macros"]
+test-paths: ["tests"]
+target-path: target
+clean-targets: ["target", "dbt_packages"]
+
+# Our postgres__escape_column_name must win over automate_dv's (macros/automate_dv_overrides.sql).
+dispatch:
+  - macro_namespace: automate_dv
+    search_order: ["aml_risk", "automate_dv"]
+
+vars:
+  # Where silver comes from: `raw` (interim loader, WU-06) or `iceberg` (Snowflake reads Delta, PLAN-002).
+  silver_source: raw
+  # Load timestamp of this run. The local replay sets it per CDC batch so the vault history follows the
+  # synthetic business clock; unset, it is the time of the run.
+  load_ts: null
+  hash: MD5
+
+models:
+  aml_risk:
+    +post-hook:
+      - "{{ apply_governance() }}"
+      - "{{ refresh_statistics() }}"
+    staging:
+      +schema: vault
+      +materialized: view
+    vault:
+      +schema: vault
+      +materialized: incremental
+    business_vault:
+      +schema: vault
+      +materialized: table
+    mart:
+      +schema: mart
+      +materialized: table

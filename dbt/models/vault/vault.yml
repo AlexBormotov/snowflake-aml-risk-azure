@@ -1,0 +1,113 @@
+version: 2
+
+models:
+  - name: hub_customer
+    columns:
+      - name: customer_hk
+        data_tests: [unique, not_null]
+      - name: customer_id
+        data_tests: [unique, not_null]
+  - name: hub_account
+    columns:
+      - name: account_hk
+        data_tests: [unique, not_null]
+      - name: account_id
+        data_tests: [unique, not_null]
+  - name: hub_transaction
+    columns:
+      - name: transaction_hk
+        data_tests: [unique, not_null]
+      - name: transaction_id
+        data_tests: [unique, not_null]
+
+  - name: link_customer_account
+    columns:
+      - name: customer_account_hk
+        data_tests: [unique, not_null]
+      - name: account_hk
+        description: An account has exactly one owner.
+        data_tests:
+          - unique
+          - relationships:
+              arguments:
+                to: ref('hub_account')
+                field: account_hk
+      - name: customer_hk
+        data_tests:
+          - relationships:
+              arguments:
+                to: ref('hub_customer')
+                field: customer_hk
+  - name: link_account_transaction
+    columns:
+      - name: account_transaction_hk
+        data_tests: [unique, not_null]
+      - name: transaction_hk
+        data_tests: [unique, not_null]
+      - name: debit_account_hk
+        data_tests:
+          - relationships:
+              arguments:
+                to: ref('hub_account')
+                field: account_hk
+      - name: credit_account_hk
+        data_tests:
+          - relationships:
+              arguments:
+                to: ref('hub_account')
+                field: account_hk
+
+  - name: sat_customer_details
+    description: Customer attributes, SCD2 by load. PII columns carry the PII tag on Snowflake.
+    data_tests:
+      - dbt_utils.unique_combination_of_columns:
+          arguments:
+            combination_of_columns: [customer_hk, load_datetime]
+    columns:
+      - name: full_name
+        meta: {pii: true}
+      - name: email
+        meta: {pii: true}
+      - name: phone
+        meta: {pii: true}
+      - name: date_of_birth
+        meta: {pii: true}
+      - name: address
+        meta: {pii: true}
+      - name: segment
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: [RETAIL, SME]
+  - name: sat_account_details
+    data_tests:
+      - dbt_utils.unique_combination_of_columns:
+          arguments:
+            combination_of_columns: [account_hk, load_datetime]
+    columns:
+      - name: iban
+        meta: {pii: true}
+      - name: currency
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: [EUR, USD, GBP]
+  - name: sat_transaction_details
+    data_tests:
+      - dbt_utils.unique_combination_of_columns:
+          arguments:
+            combination_of_columns: [transaction_hk, load_datetime]
+    columns:
+      - name: amount_minor
+        description: Integer minor units of the account currency.
+        data_tests:
+          - not_null
+          - dbt_utils.accepted_range:
+              arguments:
+                min_value: 1
+
+  - name: pit_customer
+    data_tests:
+      - dbt_utils.unique_combination_of_columns:
+          arguments:
+            combination_of_columns: [customer_hk, as_of_date]

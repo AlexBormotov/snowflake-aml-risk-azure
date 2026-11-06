@@ -1,0 +1,33 @@
+version: 2
+
+models:
+  - name: mart_customer_account_daily
+    description: >
+      Daily debit and credit activity per customer account, in integer minor units of the account currency, with
+      the customer's segment as of the booking date. Rows are filtered by the segment row access policy and the
+      customer name is masked by tag on Snowflake.
+    config:
+      meta:
+        row_access: segment
+    data_tests:
+      - dbt_utils.unique_combination_of_columns:
+          arguments:
+            combination_of_columns: [account_id, booking_date]
+    columns:
+      - name: customer_id
+        data_tests: [not_null]
+      - name: account_id
+        data_tests: [not_null]
+      - name: booking_date
+        data_tests: [not_null]
+      - name: segment
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: [RETAIL, SME]
+      - name: full_name
+        meta: {pii: true}
+      - name: debit_amount_minor
+        description: Sum of live outgoing transfers; reconciled against the source per booking date (WU-08).
+      - name: debit_key_checksum
+        description: Sum of key_hash(transaction_id) over live outgoing transfers.

@@ -184,6 +184,29 @@ change touches a file outside the lists above.
   masking and row access. Reader future and all-object grants on `MART` are removed; WU-07 mart models grant
   `SELECT` to reader roles through dbt's `grants` config, which dbt-snowflake applies after post-hooks. A live test
   asserts that no reader role holds a future grant on `MART`.
+- **A7 (WU-06/WU-07, 2026-11-06), approved by owner.** Design facts found while building on Postgres:
+  - RAW holds silver including tombstones (`_is_deleted`, `_source_lsn` as hex). Data Vault is insert-only, so a
+    delete is recorded as a new satellite version with `_is_deleted = true`; current-state models filter it out.
+  - The vault's load timestamp is dbt var `load_ts` (wall clock when unset). `scripts/replay_local.py` replays
+    the CDC batches through Spark, the loader and dbt in one Spark session and sets `load_ts` per batch on the
+    synthetic business clock (batch 0 at the start of history, batch b at its booking window), so satellite
+    history and as-of joins line up with booking dates. `make demo-local` runs it; Dagster replaces it later.
+  - `pit_customer` is hand-written SQL: automate_dv 0.11 deprecates its `pit()` macro as not fit for purpose.
+  - A business vault layer (`bv_transaction_current`, `bv_account_current`) materialises current versions;
+    on Postgres the mart over window filters planned as nested loops and ran for over 8 minutes, and
+    materialised tables with `ANALYZE` (`refresh_statistics` post-hook, Postgres only) build it in seconds.
+  - `postgres__escape_column_name` overrides automate_dv's quoting so upper-case model metadata resolves to the
+    same unquoted names on both adapters.
+  - The mart carries `debit_key_checksum` (sum of `key_hash(transaction_id)`, macro dispatched per adapter) so
+    WU-08 can reconcile count, amount and key checksum per booking date.
+  - Files beyond the WU-06/WU-07 lists: `scripts/replay_local.py`, `scripts/__init__.py`, Makefile targets
+    `pg-up`, `pg-down`, `load-dev`, `dbt-build`, `demo-local`, `.gitignore` entries for dbt outputs, commented `PG*`
+    entries in `.env.example`.
+- **A8 (WU-08, 2026-11-06), approved by owner.** Silver totals are read with delta-rs (`deltalake`), not
+  Spark: the reconciler then runs without a JVM, locally and against ADLS later, and the Spark checksum was already
+  proven equal to the generator's in WU-05. `AUDIT.RECONCILIATION` is created by the reconciler
+  (`create table if not exists`) rather than by dbt or Terraform, so its rows survive `dbt build --full-refresh`.
+  Reconciliation covers transactions, the only table with business dates in the mart.
 
 ## Open facts carried to PLAN-002
 

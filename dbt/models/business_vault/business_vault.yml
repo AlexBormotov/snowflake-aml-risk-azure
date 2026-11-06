@@ -1,0 +1,13 @@
+version: 2
+
+models:
+  - name: bv_transaction_current
+    description: Latest live version per transaction; deleted transactions are excluded.
+    columns:
+      - name: transaction_hk
+        data_tests: [unique, not_null]
+  - name: bv_account_current
+    description: Account, owning customer and current account attributes.
+    columns:
+      - name: account_hk
+        data_tests: [unique, not_null]

@@ -1,0 +1,12 @@
+version: 2
+
+sources:
+  # Current core banking state from silver, tombstones included (_is_deleted, _source_lsn).
+  # var('silver_source'): raw = tables loaded by loader/load_dev.py (WU-06); iceberg = Iceberg tables over Delta
+  # silver in schema SILVER (PLAN-002). Models do not change between the two.
+  - name: core_banking
+    schema: "{{ 'raw' if var('silver_source') == 'raw' else 'silver' }}"
+    tables:
+      - name: customers
+      - name: accounts
+      - name: transactions
