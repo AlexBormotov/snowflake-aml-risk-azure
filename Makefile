@@ -12,8 +12,15 @@ HOST_DIR := $(shell pwd -W 2>/dev/null || pwd)
 NETWORK := aml-net
 PG_CONTAINER := aml-pg
 PG_IMAGE := postgres:17.11-bookworm
+# Local SQL Server stands in for the Azure SQL source (PLAN-002 D4). Same network, no host port; the sa password is
+# generated once into the git-ignored .secrets/.
+MSSQL_CONTAINER := aml-mssql
+MSSQL_IMAGE := mcr.microsoft.com/mssql/server:2022-CU27-GDR1-ubuntu-22.04
+MSSQL_PASSWORD_FILE := .secrets/mssql-sa
 
-DOCKER_RUN := docker run --rm --network $(NETWORK) -e PGHOST=$(PG_CONTAINER) -e DBT_PROJECT_DIR=dbt -e DBT_PROFILES_DIR=dbt -v "$(HOST_DIR):/work" -w /work
+DOCKER_RUN := docker run --rm --network $(NETWORK) -e PGHOST=$(PG_CONTAINER) \
+	-e MSSQL_HOST=$(MSSQL_CONTAINER) -e MSSQL_SA_PASSWORD_FILE=$(MSSQL_PASSWORD_FILE) \
+	-e DBT_PROJECT_DIR=dbt -e DBT_PROFILES_DIR=dbt -v "$(HOST_DIR):/work" -w /work
 IN_DEV := $(DOCKER_RUN) $(DEV_IMAGE)
 # Same, with credentials from the git-ignored .env.
 IN_DEV_ENV := $(DOCKER_RUN) --env-file .env $(DEV_IMAGE)
@@ -30,7 +37,7 @@ DBT_TARGET ?= local
 SILVER := data/silver/core_banking
 DBT := uv run --frozen dbt
 
-.PHONY: dev-image pg-up pg-down lint format test gen spark load-dev dbt-build demo-local reconcile sf-ping sf-test
+.PHONY: dev-image pg-up pg-down mssql-up mssql-downlint format test gen spark load-dev dbt-build demo-local reconcile sf-ping sf-test
 
 dev-image:
 	docker build -q -f docker/dev.Dockerfile -t $(DEV_IMAGE) . >/dev/null
@@ -44,13 +51,24 @@ pg-up: dev-image
 pg-down:
 	docker rm -f $(PG_CONTAINER) >/dev/null 2>&1 || true
 
+mssql-up: dev-image
+	test -s $(MSSQL_PASSWORD_FILE) || (mkdir -p .secrets && printf 'A%s' "$$(openssl rand -hex 16)" > $(MSSQL_PASSWORD_FILE))
+	docker start $(MSSQL_CONTAINER) >/dev/null 2>&1 || docker run -d --name $(MSSQL_CONTAINER) --network $(NETWORK) \
+		-e ACCEPT_EULA=Y -e MSSQL_PID=Developer -e MSSQL_AGENT_ENABLED=true \
+		-e MSSQL_SA_PASSWORD="$$(cat $(MSSQL_PASSWORD_FILE))" $(MSSQL_IMAGE) >/dev/null
+	until docker exec $(MSSQL_CONTAINER) /opt/mssql-tools18/bin/sqlcmd -C -S localhost -U sa \
+		-P "$$(cat $(MSSQL_PASSWORD_FILE))" -Q "select 1" >/dev/null 2>&1; do sleep 2; done
+
+mssql-down:
+	docker rm -f $(MSSQL_CONTAINER) >/dev/null 2>&1 || true
+
 lint: dev-image
 	$(IN_DEV) bash -c "uv run --frozen ruff check . && uv run --frozen ruff format --check . && $(TF_CHECK)"
 
 format: dev-image
 	$(IN_DEV) bash -c "uv run --frozen ruff format . && terraform fmt -recursive infra"
 
-test: pg-up
+test: pg-up mssql-up
 	$(IN_DEV) uv run --frozen pytest
 
 gen: dev-image

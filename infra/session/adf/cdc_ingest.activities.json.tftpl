@@ -1,0 +1,98 @@
+[
+  {
+    "name": "ListTables",
+    "type": "Lookup",
+    "typeProperties": {
+      "source": {
+        "type": "AzureSqlSource",
+        "sqlReaderQuery": "select table_name from etl.cdc_tables order by table_name"
+      },
+      "dataset": { "referenceName": "${source_dataset}", "type": "DatasetReference" },
+      "firstRowOnly": false
+    }
+  },
+  {
+    "name": "EachTable",
+    "type": "ForEach",
+    "dependsOn": [{ "activity": "ListTables", "dependencyConditions": ["Succeeded"] }],
+    "typeProperties": {
+      "isSequential": true,
+      "items": { "value": "@activity('ListTables').output.value", "type": "Expression" },
+      "activities": [
+        {
+          "name": "OpenWindow",
+          "type": "Lookup",
+          "typeProperties": {
+            "source": {
+              "type": "AzureSqlSource",
+              "sqlReaderStoredProcedureName": "etl.open_window",
+              "storedProcedureParameters": {
+                "table_name": { "type": "String", "value": { "value": "@item().table_name", "type": "Expression" } }
+              }
+            },
+            "dataset": { "referenceName": "${source_dataset}", "type": "DatasetReference" },
+            "firstRowOnly": true
+          }
+        },
+        {
+          "name": "HasChanges",
+          "type": "IfCondition",
+          "dependsOn": [{ "activity": "OpenWindow", "dependencyConditions": ["Succeeded"] }],
+          "typeProperties": {
+            "expression": {
+              "value": "@greater(activity('OpenWindow').output.firstRow.change_count, 0)",
+              "type": "Expression"
+            },
+            "ifTrueActivities": [
+              {
+                "name": "LandWindow",
+                "type": "Copy",
+                "typeProperties": {
+                  "source": {
+                    "type": "AzureSqlSource",
+                    "sqlReaderQuery": { "value": ${jsonencode(net_changes_query)}, "type": "Expression" }
+                  },
+                  "sink": { "type": "ParquetSink" }
+                },
+                "inputs": [{ "referenceName": "${source_dataset}", "type": "DatasetReference" }],
+                "outputs": [
+                  {
+                    "referenceName": "${bronze_dataset}",
+                    "type": "DatasetReference",
+                    "parameters": {
+                      "table_name": { "value": "@item().table_name", "type": "Expression" },
+                      "file_name": {
+                        "value": "@concat('batch_', formatNumber(activity('OpenWindow').output.firstRow.window_id, '0000'), '.parquet')",
+                        "type": "Expression"
+                      }
+                    }
+                  }
+                ]
+              },
+              {
+                "name": "CommitWindow",
+                "type": "SqlServerStoredProcedure",
+                "dependsOn": [{ "activity": "LandWindow", "dependencyConditions": ["Succeeded"] }],
+                "linkedServiceName": { "referenceName": "${source_linked_service}", "type": "LinkedServiceReference" },
+                "typeProperties": {
+                  "storedProcedureName": "etl.commit_window",
+                  "storedProcedureParameters": {
+                    "table_name": { "type": "String", "value": { "value": "@item().table_name", "type": "Expression" } },
+                    "window_id": {
+                      "type": "Int32",
+                      "value": { "value": "@activity('OpenWindow').output.firstRow.window_id", "type": "Expression" }
+                    },
+                    "to_lsn": {
+                      "type": "String",
+                      "value": { "value": "@activity('OpenWindow').output.firstRow.to_lsn", "type": "Expression" }
+                    }
+                  }
+                }
+              }
+            ]
+          }
+        }
+      ]
+    }
+  }
+]

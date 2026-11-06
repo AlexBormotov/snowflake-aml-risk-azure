@@ -205,3 +205,23 @@ available on the trial; Snowflake's principal does not appear within the window'
 touches a file outside the lists above.
 
 ## Amendments
+
+- **A1 (WU-12, 2026-11-06), approved by owner, option (a).**
+  - Files beyond the WU-12 list: `infra/session/adf_pipeline.tf` (only the `locals` that render the activities;
+    WU-11 adds the resources), `tests/infra/test_adf_pipeline.py` (renders the template with `terraform console`
+    and checks the query equals `net_changes.sql` and that `CommitWindow` depends on `LandWindow` succeeding),
+    `docker/dev.Dockerfile` (ODBC Driver 18 `18.7.1.1-1` now; the Azure CLI stays in WU-11), `pyproject.toml` and
+    `uv.lock` (the pins listed above), `CLAUDE.md`, `docs/live-window.md` (also the missing WU-08 row).
+  - The local stand-in is `source_db/ingest_local.py`; `source_db/seed.py` waits for capture by probing the batch's
+    last change in its change table above the pre-batch maximum LSN, which works with SQL Agent locally and with
+    Azure SQL's scheduler, instead of `sys.sp_cdc_scan` (not available on Azure SQL).
+  - `reset` drops every `dbo` table, not only the three core tables, so a table added through the control table
+    does not survive the session (found by a test failing on a reused database).
+  - Schema drift at the source (AC-07): SQL Server CDC does not capture a column added after
+    `sp_cdc_enable_table`. `etl.rotate_capture_instance`, run by the database owner after the `ALTER TABLE`
+    (`source_db.seed.add_column`), creates a second capture instance and marks it pending. `etl.open_window` reads
+    nothing until capture has initialised the new instance, then reads the old one only up to the LSN below the new
+    one's start, then switches the control row; the pipeline and the Spark job are unchanged. The next rotation
+    drops the retired instance (two per table at most). Test: changes made before and after the column is added,
+    silver equals the source row for row with the new column populated; negative controls (no cap at the boundary,
+    switch without draining) go red.

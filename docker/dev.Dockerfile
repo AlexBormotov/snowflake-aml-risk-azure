@@ -16,6 +16,16 @@ RUN apt-get update \
     && rm -rf /var/lib/apt/lists/* \
     && git config --system safe.directory '*'
 
+# Microsoft ODBC Driver 18 for pyodbc (Azure SQL and the local SQL Server stand-in).
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends curl ca-certificates \
+    && curl -sSL -o /tmp/packages-microsoft-prod.deb https://packages.microsoft.com/config/debian/12/packages-microsoft-prod.deb \
+    && dpkg -i /tmp/packages-microsoft-prod.deb \
+    && rm /tmp/packages-microsoft-prod.deb \
+    && apt-get update \
+    && ACCEPT_EULA=Y apt-get install -y --no-install-recommends msodbcsql18=18.7.1.1-1 unixodbc \
+    && rm -rf /var/lib/apt/lists/*
+
 # Install dependencies into /opt/venv so the bind-mounted repository does not shadow them.
 WORKDIR /deps
 COPY pyproject.toml uv.lock .python-version ./
