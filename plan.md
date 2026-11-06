@@ -210,4 +210,5 @@ change touches a file outside the lists above.
 
 ## Open facts carried to PLAN-002
 
-Synapse deletion-vector default and Java version; Delta-based Iceberg tables on a trial account.
+Synapse deletion-vector default and Java version; Delta-based Iceberg tables on a trial account. Taken up by
+`plan-002.md` (PLAN-002).
