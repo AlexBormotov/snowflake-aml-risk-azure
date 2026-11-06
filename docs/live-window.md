@@ -12,7 +12,11 @@ committed; a row is ticked only after the check has run green and its negative c
 | WU-06 | `make load-dev TARGET=snowflake` | every table prints `ok`, exit 0 | none in the window; covered locally by `test_load_reports_mismatch_when_raw_differs_from_silver` |
 | WU-07 | `make demo-local DBT_TARGET=dev` | all tests pass, including `governance_survives_rebuild` | detach the row access policy from the mart: `governance_survives_rebuild` goes red |
 | WU-08 | `make reconcile TARGET=snowflake` | every audit row matches, exit 0 | add one cent to a mart row: exit 1, `first differing layer: mart` |
+| WU-10 | `make az-login && make bootstrap`, then `make bootstrap-test` | apply succeeds; the tagged expired group is gone within 15 min; budget `aml-monthly` is 12 | the expired group without `managed_by` survives (in the script); locally 10 mutations each turn `terraform test` red |
 | WU-12 | ADF pipeline run twice in a session (`make demo` ingestion step) | first run lands every table, second lands nothing; re-running a landed window and merging leaves silver unchanged | none in the window; covered locally by `tests/source_db` |
+
+Order: `make bootstrap` runs before `make sf-test`, because `infra/snowflake` keeps its state in the bootstrap
+storage account (`.secrets/backend.hcl`).
 
 ## Facts not verifiable locally
 
@@ -28,6 +32,16 @@ Each is assumed by committed code; a failure in the window means a fix there, re
 - WU-07: dbt-snowflake applies `grants` after post-hooks in the table materialization (A6).
 - WU-07: `information_schema.policy_references` and `tag_references` resolve the mart's fully qualified name as
   rendered by dbt (`"AML"."MART"."..."` or unquoted).
+- WU-10: `Microsoft.Sql/servers/databases@2025-01-01` with `useFreeLimit` creates the free serverless database in
+  `westeurope` (fallback: another region through `var.location`, recorded in `plan-002.md`).
+- WU-10: the custom role with `resourceGroups/read` and `/delete` is enough for the workflow to delete a group and
+  its contents (D6 fallback: Contributor).
+- WU-10: Consumption Logic App HTTP actions authenticate with the system-assigned identity
+  (`ManagedServiceIdentity`, audience `https://management.azure.com/`); the resource group list filter by tag
+  name and value works.
+- WU-10: the budget accepts a start date of the first of the current month.
+- WU-10: the azurerm backend with `use_azuread_auth` works against a storage account with shared keys disabled,
+  given Storage Blob Data Contributor (role propagation up to 10 minutes).
 - WU-12: CDC can be enabled on the free-offer database and its built-in capture scheduler captures within
   `apply_and_capture`'s 180 s timeout (locally SQL Agent captures).
 - WU-12: ADF's Copy to Parquet keeps the bronze schema the Spark job reads: `binary(10)` LSN, `int` operation,

@@ -26,6 +26,13 @@ RUN apt-get update \
     && ACCEPT_EULA=Y apt-get install -y --no-install-recommends msodbcsql18=18.7.1.1-1 unixodbc \
     && rm -rf /var/lib/apt/lists/*
 
+# Azure CLI: `az login` for Terraform and pyodbc tokens, and the live checks. Same Microsoft signing key.
+RUN echo "deb [arch=amd64 signed-by=/usr/share/keyrings/microsoft-prod.gpg] https://packages.microsoft.com/repos/azure-cli/ bookworm main" \
+        > /etc/apt/sources.list.d/azure-cli.list \
+    && apt-get update \
+    && apt-get install -y --no-install-recommends azure-cli=2.91.0-1~bookworm \
+    && rm -rf /var/lib/apt/lists/*
+
 # Install dependencies into /opt/venv so the bind-mounted repository does not shadow them.
 WORKDIR /deps
 COPY pyproject.toml uv.lock .python-version ./

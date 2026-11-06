@@ -1,0 +1,61 @@
+{
+  "List_session_groups": {
+    "type": "Http",
+    "runAfter": {},
+    "inputs": {
+      "method": "GET",
+      "uri": "https://management.azure.com/subscriptions/${subscription_id}/resourcegroups",
+      "queries": {
+        "api-version": "2021-04-01",
+        "$filter": "tagName eq 'managed_by' and tagValue eq 'aml-session'"
+      },
+      "authentication": {
+        "type": "ManagedServiceIdentity",
+        "audience": "https://management.azure.com/"
+      }
+    }
+  },
+  "Delete_expired_groups": {
+    "type": "Foreach",
+    "runAfter": {
+      "List_session_groups": ["Succeeded"]
+    },
+    "foreach": "@body('List_session_groups')?['value']",
+    "actions": {
+      "If_expired": {
+        "type": "If",
+        "runAfter": {},
+        "expression": {
+          "and": [
+            {
+              "equals": ["@item()?['tags']?['managed_by']", "aml-session"]
+            },
+            {
+              "less": ["@ticks(item()?['tags']?['expires_at'])", "@ticks(utcNow())"]
+            }
+          ]
+        },
+        "actions": {
+          "Delete_group": {
+            "type": "Http",
+            "runAfter": {},
+            "inputs": {
+              "method": "DELETE",
+              "uri": "https://management.azure.com@{item()?['id']}",
+              "queries": {
+                "api-version": "2021-04-01"
+              },
+              "authentication": {
+                "type": "ManagedServiceIdentity",
+                "audience": "https://management.azure.com/"
+              }
+            }
+          }
+        },
+        "else": {
+          "actions": {}
+        }
+      }
+    }
+  }
+}

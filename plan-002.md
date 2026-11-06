@@ -225,3 +225,22 @@ touches a file outside the lists above.
     drops the retired instance (two per table at most). Test: changes made before and after the column is added,
     silver equals the source row for row with the new column populated; negative controls (no cap at the boundary,
     switch without draining) go red.
+- **A2 (WU-10, 2026-11-06), approved by owner, 5-minute recurrence kept.** The owner tears down the bootstrap
+  stack after the window, so the idle workflow cost does not accrue.
+  - Files beyond the WU-10 list: `docker/dev.Dockerfile` (Azure CLI `2.91.0-1~bookworm`, moved here from WU-11:
+    `make bootstrap` and its live check need `az`), `infra/snowflake/versions.tf` (`backend "azurerm"`, key
+    `snowflake.tfstate`) and `scripts/sf-test.sh` (init with `.secrets/backend.hcl` and `-migrate-state`): the
+    migration the WU-10 approach already names, `.env.example` (`ARM_SUBSCRIPTION_ID`,
+    `TF_VAR_budget_contact_email`), `docs/live-window.md`, Makefile `az-login` (device-code sign-in into
+    `.secrets/azure`) and the missing space in `.PHONY` between `mssql-down` and `lint` (left by A1).
+  - Names are derived from the subscription id (`amltfstate<8 hex>`, `aml-source-<8 hex>`), so no variable is needed
+    and a rebuilt bootstrap keeps its URLs. The bootstrap group is tagged `managed_by = aml-bootstrap`; a test fails
+    if it ever carries `aml-session`.
+  - The workflow is a recurrence trigger and two `azurerm_logic_app_action_custom` actions whose JSON is
+    `infra/bootstrap/workflow/auto_destroy.json`; the delete sits in an `If` that rechecks the tag and compares
+    `ticks(expires_at)` with `ticks(utcNow())`, besides the tag filter on the list call.
+  - The free database uses ARM API `2025-01-01`, the newest stable version with `useFreeLimit`.
+  - Cost of the idle workflow: about 26,000 actions and trigger runs a month at 5-minute recurrence, above the 4,000
+    free, about $0.55 a month. That breaks the WU-10 invariant "cents per month" only if cents mean under $0.10;
+    kept at 5 minutes because the live check expects deletion within 15.
+  - `make test` also runs `terraform test` for `infra/bootstrap`; `make lint` validates it.

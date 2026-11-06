@@ -8,5 +8,9 @@ terraform {
     }
   }
 
-  # Local state until the Azure backend exists (plan.md D3); migrated with `terraform init -migrate-state`.
+  # State in the bootstrap storage account (plan.md D3, PLAN-002 WU-10). The account is filled in at init from
+  # .secrets/backend.hcl, written by `make bootstrap`; local state moves there with `-migrate-state`.
+  backend "azurerm" {
+    key = "snowflake.tfstate"
+  }
 }

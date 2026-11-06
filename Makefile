@@ -20,13 +20,19 @@ MSSQL_PASSWORD_FILE := .secrets/mssql-sa
 
 DOCKER_RUN := docker run --rm --network $(NETWORK) -e PGHOST=$(PG_CONTAINER) \
 	-e MSSQL_HOST=$(MSSQL_CONTAINER) -e MSSQL_SA_PASSWORD_FILE=$(MSSQL_PASSWORD_FILE) \
+	-e AZURE_CONFIG_DIR=/work/.secrets/azure \
 	-e DBT_PROJECT_DIR=dbt -e DBT_PROFILES_DIR=dbt -v "$(HOST_DIR):/work" -w /work
 IN_DEV := $(DOCKER_RUN) $(DEV_IMAGE)
 # Same, with credentials from the git-ignored .env.
 IN_DEV_ENV := $(DOCKER_RUN) --env-file .env $(DEV_IMAGE)
 
 TF_SNOWFLAKE := terraform -chdir=infra/snowflake
-TF_CHECK := terraform fmt -check -recursive infra && $(TF_SNOWFLAKE) init -backend=false -input=false >/dev/null && $(TF_SNOWFLAKE) validate
+TF_BOOTSTRAP := terraform -chdir=infra/bootstrap
+TF_CHECK := terraform fmt -check -recursive infra \
+	&& $(TF_SNOWFLAKE) init -backend=false -input=false >/dev/null && $(TF_SNOWFLAKE) validate \
+	&& $(TF_BOOTSTRAP) init -backend=false -input=false >/dev/null && $(TF_BOOTSTRAP) validate
+# Partial azurerm backend configuration for the other stacks, written by `make bootstrap`.
+BACKEND_CONFIG := .secrets/backend.hcl
 
 SCALE ?= small
 SEED ?= 42
@@ -37,7 +43,8 @@ DBT_TARGET ?= local
 SILVER := data/silver/core_banking
 DBT := uv run --frozen dbt
 
-.PHONY: dev-image pg-up pg-down mssql-up mssql-downlint format test gen spark load-dev dbt-build demo-local reconcile sf-ping sf-test
+.PHONY: dev-image pg-up pg-down mssql-up mssql-down lint format test gen spark load-dev dbt-build demo-local reconcile \
+	sf-ping sf-test az-login bootstrap bootstrap-test
 
 dev-image:
 	docker build -q -f docker/dev.Dockerfile -t $(DEV_IMAGE) . >/dev/null
@@ -69,7 +76,8 @@ format: dev-image
 	$(IN_DEV) bash -c "uv run --frozen ruff format . && terraform fmt -recursive infra"
 
 test: pg-up mssql-up
-	$(IN_DEV) uv run --frozen pytest
+	$(IN_DEV) bash -c "uv run --frozen pytest \
+		&& $(TF_BOOTSTRAP) init -backend=false -input=false >/dev/null && $(TF_BOOTSTRAP) test"
 
 gen: dev-image
 	$(IN_DEV) uv run --frozen python -m generator --scale $(SCALE) --seed $(SEED) --out data/generated
@@ -113,6 +121,20 @@ endif
 
 sf-ping: dev-image
 	$(IN_DEV_ENV) uv run --frozen python scripts/sf_ping.py
+
+# Azure sign-in for the dev container; the token cache stays in the git-ignored .secrets/azure (PLAN-002 D7).
+az-login: dev-image
+	$(IN_DEV_ENV) az login --use-device-code
+
+# Live: persistent Azure resources (state storage, auto-destroy, budget, source database), then the backend config
+# the other stacks init with.
+bootstrap: dev-image
+	$(IN_DEV_ENV) bash -c "$(TF_BOOTSTRAP) init -input=false && $(TF_BOOTSTRAP) apply -input=false -auto-approve \
+		&& $(TF_BOOTSTRAP) output -raw backend_config > $(BACKEND_CONFIG)"
+
+# Live: an expired session group is deleted by the workflow, an untagged one survives, the budget is $12.
+bootstrap-test: dev-image
+	$(IN_DEV_ENV) scripts/bootstrap-test.sh
 
 # Live (A4 final window): apply the Snowflake module as the admin user, then check roles and policies.
 sf-test: dev-image
