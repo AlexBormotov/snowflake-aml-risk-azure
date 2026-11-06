@@ -179,6 +179,11 @@ change touches a file outside the lists above.
   and secondary roles (including `ACCOUNTADMIN`) cannot widen it; service users have secondary roles off. Files
   beyond the WU-04 list: `docker/dev.Dockerfile` (Terraform 1.16.6), `scripts/sf-test.sh` (the `make sf-test`
   body), `docs/live-window.md` (A4 checklist of deferred checks and unverified facts).
+- **A6 (WU-04/WU-07, 2026-11-06), security fix from review.** Reader roles had future `SELECT` grants on `MART`;
+  because dbt rebuilds marts with `CREATE OR REPLACE`, each new table was readable before the D2 post-hook attached
+  masking and row access. Reader future and all-object grants on `MART` are removed; WU-07 mart models grant
+  `SELECT` to reader roles through dbt's `grants` config, which dbt-snowflake applies after post-hooks. A live test
+  asserts that no reader role holds a future grant on `MART`.
 
 ## Open facts carried to PLAN-002
 

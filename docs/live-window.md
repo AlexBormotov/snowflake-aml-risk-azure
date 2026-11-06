@@ -18,4 +18,5 @@ Each is assumed by committed code; a failure in the window means a fix there, re
 - WU-04: `snowflake_grant_privileges_to_account_role` accepts `object_type = "TAG"` and `"ROW ACCESS POLICY"` with
   `APPLY`.
 - WU-04: a row access policy body can read a table in another schema of the same database as the policy owner.
+- WU-07: dbt-snowflake applies `grants` after post-hooks in the table materialization (A6).
 - WU-04: `USE ROLE` to a role inherited through `SYSADMIN` works for the admin user in the test session.

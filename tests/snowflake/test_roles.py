@@ -15,6 +15,7 @@ DATABASE = os.environ.get("SNOWFLAKE_DATABASE") or "AML"
 WAREHOUSE = os.environ.get("SNOWFLAKE_WAREHOUSE") or "AML_WH"
 FIXTURE = f"{DATABASE}.MART.SF_TEST_CUSTOMERS"
 MASKED = "***MASKED***"
+READER_ROLES = ("AML_INVESTIGATOR", "AML_ANALYST", "BI_READER")
 
 
 @pytest.fixture(scope="module")
@@ -44,6 +45,8 @@ def fixture_table(connection):
     for column in ("full_name", "date_of_birth"):
         cur.execute(f"alter table {FIXTURE} modify column {column} set tag {DATABASE}.GOVERNANCE.PII = 'true'")
     cur.execute(f"alter table {FIXTURE} add row access policy {DATABASE}.GOVERNANCE.SEGMENT_ACCESS on (segment)")
+    # Same order as dbt: policies first, reader grants last.
+    cur.execute(f"grant select on table {FIXTURE} to role {', role '.join(READER_ROLES)}")
     yield FIXTURE
     cur.execute("use role ACCOUNTADMIN")
     cur.execute(f"drop table if exists {FIXTURE}")
@@ -73,6 +76,13 @@ def test_analyst_mapped_to_retail_sees_no_sme_rows(connection, fixture_table):
     assert [row[3] for row in analyst] == ["RETAIL"]
     investigator = _rows_as(connection, "AML_INVESTIGATOR", fixture_table)
     assert sorted(row[3] for row in investigator) == ["RETAIL", "SME"]
+
+
+def test_readers_get_no_future_grants_on_mart(connection):
+    # A future grant would expose a rebuilt mart table before dbt re-attaches its policies.
+    cur = connection.cursor(snowflake_connector.DictCursor)
+    grantees = {row["grantee_name"] for row in cur.execute(f"show future grants in schema {DATABASE}.MART").fetchall()}
+    assert not grantees & set(READER_ROLES)
 
 
 def test_warehouse_suspends_after_60_seconds_under_the_monitor(connection):

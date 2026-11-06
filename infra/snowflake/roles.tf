@@ -23,11 +23,13 @@ locals {
     }
   ]...)
 
-  # role.schema whose current and future tables and views the role reads
-  read_grants = merge(
-    { "TRANSFORMER.RAW" = { role = "TRANSFORMER", schema = "RAW" } },
-    { for role in local.reader_roles : "${role}.MART" => { role = role, schema = "MART" } },
-  )
+  # role.schema whose current and future tables and views the role reads.
+  # Reader roles get no future grants on MART: dbt rebuilds marts with CREATE OR REPLACE, and a future grant would
+  # expose each new table before the governance post-hook attaches masking and row access. dbt grants SELECT to
+  # readers through its `grants` config, which runs after post-hooks.
+  read_grants = {
+    "TRANSFORMER.RAW" = { role = "TRANSFORMER", schema = "RAW" }
+  }
   read_grant_list = merge([
     for key, grant in local.read_grants : {
       for plural in ["TABLES", "VIEWS"] : "${key}.${plural}" => merge(grant, { plural = plural })
