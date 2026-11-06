@@ -4,6 +4,7 @@ FROM python:3.11.11-slim-bookworm
 
 COPY --from=eclipse-temurin:11-jre /opt/java/openjdk /opt/java/openjdk
 COPY --from=ghcr.io/astral-sh/uv:0.9.24 /uv /uvx /bin/
+COPY --from=hashicorp/terraform:1.16.6 /bin/terraform /bin/terraform
 
 ENV JAVA_HOME=/opt/java/openjdk \
     PATH=/opt/java/openjdk/bin:$PATH \

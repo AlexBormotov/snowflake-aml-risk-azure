@@ -172,6 +172,13 @@ change touches a file outside the lists above.
     are verified only in the window. Models stay adapter-neutral where `automate_dv` allows; any
     adapter-specific SQL is isolated in macros dispatched by adapter.
   - WU-08 reconciliation runs locally against Postgres for the mart layer, and against Snowflake in the window.
+- **A5 (WU-04, 2026-11-06), approved by owner.** (1) `TRANSFORMER` reads PII in clear (`pii_clear_roles`), because
+  dbt builds marts from tagged vault columns and would otherwise write masked values; of the reader roles only
+  `AML_INVESTIGATOR` reads in clear, as `spec.md` requires. (2) Masking and row access policies check
+  `current_role()`, not `is_role_in_session()`: visibility follows the session's primary role only, so inherited
+  and secondary roles (including `ACCOUNTADMIN`) cannot widen it; service users have secondary roles off. Files
+  beyond the WU-04 list: `docker/dev.Dockerfile` (Terraform 1.16.6), `scripts/sf-test.sh` (the `make sf-test`
+  body), `docs/live-window.md` (A4 checklist of deferred checks and unverified facts).
 
 ## Open facts carried to PLAN-002
 
