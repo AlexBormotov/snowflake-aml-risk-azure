@@ -18,19 +18,23 @@ MSSQL_CONTAINER := aml-mssql
 MSSQL_IMAGE := mcr.microsoft.com/mssql/server:2022-CU27-GDR1-ubuntu-22.04
 MSSQL_PASSWORD_FILE := .secrets/mssql-sa
 
-DOCKER_RUN := docker run --rm --network $(NETWORK) -e PGHOST=$(PG_CONTAINER) \
+DOCKER_BASE := docker run --rm -e AZURE_CONFIG_DIR=/work/.secrets/azure -v "$(HOST_DIR):/work" -w /work
+DOCKER_RUN := $(DOCKER_BASE) --network $(NETWORK) -e PGHOST=$(PG_CONTAINER) \
 	-e MSSQL_HOST=$(MSSQL_CONTAINER) -e MSSQL_SA_PASSWORD_FILE=$(MSSQL_PASSWORD_FILE) \
-	-e AZURE_CONFIG_DIR=/work/.secrets/azure \
-	-e DBT_PROJECT_DIR=dbt -e DBT_PROFILES_DIR=dbt -v "$(HOST_DIR):/work" -w /work
+	-e DBT_PROJECT_DIR=dbt -e DBT_PROFILES_DIR=dbt
 IN_DEV := $(DOCKER_RUN) $(DEV_IMAGE)
 # Same, with credentials from the git-ignored .env.
 IN_DEV_ENV := $(DOCKER_RUN) --env-file .env $(DEV_IMAGE)
+# Azure session targets: no MSSQL_HOST, so source_db connects to Azure SQL rather than the local stand-in.
+IN_AZURE := $(DOCKER_BASE) --env-file .env $(DEV_IMAGE)
 
-TF_SNOWFLAKE := terraform -chdir=infra/snowflake
 TF_BOOTSTRAP := terraform -chdir=infra/bootstrap
+# Stacks checked without credentials: validate all, `terraform test` (mock providers) where tests exist. Used inside
+# `bash -c "..."`, so the loop variable is escaped from the host shell and expands in the container.
+TF_INIT_LOCAL = terraform -chdir=infra/\$$stack init -backend=false -input=false >/dev/null
 TF_CHECK := terraform fmt -check -recursive infra \
-	&& $(TF_SNOWFLAKE) init -backend=false -input=false >/dev/null && $(TF_SNOWFLAKE) validate \
-	&& $(TF_BOOTSTRAP) init -backend=false -input=false >/dev/null && $(TF_BOOTSTRAP) validate
+	&& for stack in snowflake bootstrap session; do $(TF_INIT_LOCAL) && terraform -chdir=infra/\$$stack validate || exit 1; done
+TF_TEST := for stack in bootstrap session; do $(TF_INIT_LOCAL) && terraform -chdir=infra/\$$stack test || exit 1; done
 # Partial azurerm backend configuration for the other stacks, written by `make bootstrap`.
 BACKEND_CONFIG := .secrets/backend.hcl
 
@@ -44,7 +48,7 @@ SILVER := data/silver/core_banking
 DBT := uv run --frozen dbt
 
 .PHONY: dev-image pg-up pg-down mssql-up mssql-down lint format test gen spark load-dev dbt-build demo-local reconcile \
-	sf-ping sf-test az-login bootstrap bootstrap-test
+	sf-ping sf-test az-login bootstrap bootstrap-test up extend down check-leftovers teardown
 
 dev-image:
 	docker build -q -f docker/dev.Dockerfile -t $(DEV_IMAGE) . >/dev/null
@@ -76,8 +80,7 @@ format: dev-image
 	$(IN_DEV) bash -c "uv run --frozen ruff format . && terraform fmt -recursive infra"
 
 test: pg-up mssql-up
-	$(IN_DEV) bash -c "uv run --frozen pytest \
-		&& $(TF_BOOTSTRAP) init -backend=false -input=false >/dev/null && $(TF_BOOTSTRAP) test"
+	$(IN_DEV) bash -c "uv run --frozen pytest && $(TF_TEST)"
 
 gen: dev-image
 	$(IN_DEV) uv run --frozen python -m generator --scale $(SCALE) --seed $(SEED) --out data/generated
@@ -139,3 +142,22 @@ bootstrap-test: dev-image
 # Live (A4 final window): apply the Snowflake module as the admin user, then check roles and policies.
 sf-test: dev-image
 	$(IN_DEV_ENV) scripts/sf-test.sh
+
+# Run contract (AGENTS.md): make up -> make demo -> make down. The session group expires 30 minutes after `up`;
+# `extend` adds 30 minutes to the current expiry; the auto-destroy workflow deletes an expired group.
+up: dev-image
+	$(IN_AZURE) uv run --frozen python -m scripts.session up
+
+extend: dev-image
+	$(IN_AZURE) uv run --frozen python -m scripts.session extend
+
+# Destroys the session stack, waits for groups still deleting, then fails on anything left outside aml-bootstrap.
+down: dev-image
+	$(IN_AZURE) uv run --frozen python -m scripts.session down
+
+check-leftovers: dev-image
+	$(IN_AZURE) uv run --frozen python -m scripts.leftovers
+
+# Irreversible: after `down`, destroys the Snowflake objects (database included) and the persistent Azure resources.
+teardown: dev-image
+	$(DOCKER_BASE) --env-file .env -e CONFIRM=$(CONFIRM) $(DEV_IMAGE) scripts/teardown.sh

@@ -8,7 +8,7 @@ from string import Template
 
 import pytest
 
-SESSION = Path("infra/session")
+ADF_MODULE = Path("infra/session/adf")
 OPEN_WINDOW = "activity('OpenWindow').output.firstRow"
 
 pytestmark = pytest.mark.skipif(shutil.which("terraform") is None, reason="needs terraform (dev image)")
@@ -17,7 +17,14 @@ pytestmark = pytest.mark.skipif(shutil.which("terraform") is None, reason="needs
 @pytest.fixture(scope="module")
 def activities() -> list[dict]:
     rendered = subprocess.run(
-        ["terraform", f"-chdir={SESSION}", "console"],
+        [
+            "terraform",
+            f"-chdir={ADF_MODULE}",
+            "console",
+            "-var=source_dataset=core_banking_sql",
+            "-var=source_linked_service=core_banking_sql",
+            "-var=bronze_dataset=bronze_parquet",
+        ],
         input="local.cdc_ingest_activities",
         capture_output=True,
         text=True,

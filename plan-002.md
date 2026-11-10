@@ -244,3 +244,28 @@ touches a file outside the lists above.
     free, about $0.55 a month. That breaks the WU-10 invariant "cents per month" only if cents mean under $0.10;
     kept at 5 minutes because the live check expects deletion within 15.
   - `make test` also runs `terraform test` for `infra/bootstrap`; `make lint` validates it.
+- **A3 (WU-11, 2026-11-07), approved by owner 2026-11-10.** `make teardown` approved in principle by the owner
+  on 2026-11-06; the rest below was approved with the WU-11 commit.
+  - Files beyond the WU-11 list: `scripts/teardown.sh` and Makefile `teardown` (`CONFIRM=yes` required: session down,
+    then destroy `infra/snowflake`, then `infra/bootstrap`), `scripts/snowflake-tf-env.sh` (the environment to
+    `TF_VAR_*` mapping and backend init shared by `sf-test.sh` and `teardown.sh`, now also the tenant and lake
+    names from `infra/bootstrap`), `infra/bootstrap/outputs.tf` (`tenant_id`, `name_suffix`,
+    `lake_storage_account_name`, `sql_server_id`), `tests/infra/test_adf_pipeline.py` (renders the new module),
+    `docs/live-window.md`. `.gitignore` and `.env.example` need no change.
+  - The ADF activities render moved from `infra/session/adf_pipeline.tf` to the module `infra/session/adf/`:
+    `terraform console` refuses to run in a root module whose backend is not initialised, and the test must run
+    without credentials.
+  - `infra/session` reads `infra/bootstrap` through `terraform_remote_state` on its local state file. The lake name
+    is fixed in `infra/bootstrap` and passed to `infra/snowflake` as a variable, so the external volume URL and the
+    lake agree without either stack reading the other's state.
+  - The external volume uses `azure://<account>.blob.core.windows.net/silver/`, the form Snowflake documents; the
+    research note's `.dfs.` form is only required for remote catalogs such as Unity Catalog.
+  - Snowflake's lake role is created only when `infra/snowflake` has an output for its service principal; before
+    consent `make up` still works and says Snowflake cannot read the lake.
+  - The pipeline identity gets `select` and `execute` at database scope, not on schemas: `make demo` drops and
+    recreates the `etl` schema (D5), which drops schema grants (a mutation to schema scope turns the test red). It
+    cannot rotate capture instances (needs `db_owner`; tested).
+  - Live targets run without `MSSQL_HOST` (`IN_AZURE` in the Makefile), so `source_db.connection` reaches Azure SQL.
+  - Leftover fixtures follow the CLI's JSON shape but are written by hand, not recorded; the window confirms them.
+  - SQL firewall rules sit on the persistent server: if the auto-destroy workflow deletes the group instead of
+    `make down`, they remain until the next `make up` or `make down`, which still holds them in state.

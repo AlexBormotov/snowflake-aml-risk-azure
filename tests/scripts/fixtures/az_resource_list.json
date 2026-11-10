@@ -1,0 +1,30 @@
+[
+  {
+    "id": "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/aml-bootstrap/providers/Microsoft.Storage/storageAccounts/amltfstate0a1b2c3d",
+    "location": "westeurope",
+    "name": "amltfstate0a1b2c3d",
+    "resourceGroup": "aml-bootstrap",
+    "type": "Microsoft.Storage/storageAccounts"
+  },
+  {
+    "id": "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/aml-bootstrap/providers/Microsoft.Logic/workflows/aml-auto-destroy",
+    "location": "westeurope",
+    "name": "aml-auto-destroy",
+    "resourceGroup": "aml-bootstrap",
+    "type": "Microsoft.Logic/workflows"
+  },
+  {
+    "id": "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/aml-bootstrap/providers/Microsoft.Sql/servers/aml-source-0a1b2c3d",
+    "location": "westeurope",
+    "name": "aml-source-0a1b2c3d",
+    "resourceGroup": "aml-bootstrap",
+    "type": "Microsoft.Sql/servers"
+  },
+  {
+    "id": "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/AML-BOOTSTRAP/providers/Microsoft.Sql/servers/aml-source-0a1b2c3d/databases/aml_source",
+    "location": "westeurope",
+    "name": "aml-source-0a1b2c3d/aml_source",
+    "resourceGroup": "AML-BOOTSTRAP",
+    "type": "Microsoft.Sql/servers/databases"
+  }
+]

@@ -57,3 +57,13 @@ variable "role_segments" {
     TRANSFORMER      = ["RETAIL", "SME"]
   }
 }
+
+variable "azure_tenant_id" {
+  description = "Entra tenant of the Azure subscription (infra/bootstrap output tenant_id)."
+  type        = string
+}
+
+variable "lake_storage_account" {
+  description = "Name of the session lake account, fixed by infra/bootstrap (output lake_storage_account_name)."
+  type        = string
+}

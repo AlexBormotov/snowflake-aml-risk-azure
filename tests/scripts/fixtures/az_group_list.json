@@ -1,0 +1,11 @@
+[
+  {
+    "id": "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/aml-bootstrap",
+    "location": "westeurope",
+    "managedBy": null,
+    "name": "aml-bootstrap",
+    "properties": { "provisioningState": "Succeeded" },
+    "tags": { "managed_by": "aml-bootstrap", "project": "aml-risk" },
+    "type": "Microsoft.Resources/resourceGroups"
+  }
+]

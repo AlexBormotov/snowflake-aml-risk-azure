@@ -7,7 +7,9 @@ locals {
   schema_grants = {
     LOADER = { RAW = ["USAGE", "CREATE TABLE", "CREATE STAGE", "CREATE FILE FORMAT"] }
     TRANSFORMER = {
-      RAW        = ["USAGE"]
+      RAW = ["USAGE"]
+      # Iceberg tables over the Delta silver lake (PLAN-002 D3); clear PII, so no other role reads this schema.
+      SILVER     = ["USAGE", "CREATE ICEBERG TABLE"]
       VAULT      = ["USAGE", "CREATE TABLE", "CREATE VIEW"]
       MART       = ["USAGE", "CREATE TABLE", "CREATE VIEW"]
       AUDIT      = ["USAGE", "CREATE TABLE", "CREATE VIEW"]

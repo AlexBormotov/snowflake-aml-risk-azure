@@ -13,6 +13,7 @@ committed; a row is ticked only after the check has run green and its negative c
 | WU-07 | `make demo-local DBT_TARGET=dev` | all tests pass, including `governance_survives_rebuild` | detach the row access policy from the mart: `governance_survives_rebuild` goes red |
 | WU-08 | `make reconcile TARGET=snowflake` | every audit row matches, exit 0 | add one cent to a mart row: exit 1, `first differing layer: mart` |
 | WU-10 | `make az-login && make bootstrap`, then `make bootstrap-test` | apply succeeds; the tagged expired group is gone within 15 min; budget `aml-monthly` is 12 | the expired group without `managed_by` survives (in the script); locally 10 mutations each turn `terraform test` red |
+| WU-11 | `make sf-test`, open `terraform -chdir=infra/snowflake output -raw azure_consent_url` once, then `make up && make down` | apply succeeds, `make down` exits 0 with `no leftovers outside the persistent set` | `az storage account create` of one stray account in a new group, then `make check-leftovers`: exit 1 naming it; locally 10 Terraform and 5 Python mutations go red |
 | WU-12 | ADF pipeline run twice in a session (`make demo` ingestion step) | first run lands every table, second lands nothing; re-running a landed window and merging leaves silver unchanged | none in the window; covered locally by `tests/source_db` |
 
 Order: `make bootstrap` runs before `make sf-test`, because `infra/snowflake` keeps its state in the bootstrap
@@ -42,6 +43,14 @@ Each is assumed by committed code; a failure in the window means a fix there, re
 - WU-10: the budget accepts a start date of the first of the current month.
 - WU-10: the azurerm backend with `use_azuread_auth` works against a storage account with shared keys disabled,
   given Storage Blob Data Contributor (role propagation up to 10 minutes).
+- WU-11: a Synapse workspace accepts `azuread_authentication_only = true` without a SQL administrator login, and a
+  default ADLS Gen2 filesystem on an account with shared keys disabled.
+- WU-11: the workspace creator is Synapse Administrator, so the operator can submit Spark jobs without a Synapse
+  role assignment in Terraform.
+- WU-11: `create user [<factory name>] from external provider` finds the factory's managed identity by name.
+- WU-11: Snowflake's service principal is found in Entra by the part of `AZURE_MULTI_TENANT_APP_NAME` before the
+  underscore (Snowflake docs); the `blob.core.windows.net` volume URL works for the HNS lake account.
+- WU-11: `az group update --set tags.expires_at=...` changes one tag and keeps the others.
 - WU-12: CDC can be enabled on the free-offer database and its built-in capture scheduler captures within
   `apply_and_capture`'s 180 s timeout (locally SQL Agent captures).
 - WU-12: ADF's Copy to Parquet keeps the bronze schema the Spark job reads: `binary(10)` LSN, `int` operation,

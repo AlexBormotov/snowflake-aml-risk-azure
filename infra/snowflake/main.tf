@@ -4,7 +4,7 @@ resource "snowflake_database" "aml" {
 }
 
 resource "snowflake_schema" "layer" {
-  for_each = toset(["RAW", "VAULT", "MART", "AUDIT", "GOVERNANCE"])
+  for_each = toset(["RAW", "SILVER", "VAULT", "MART", "AUDIT", "GOVERNANCE"])
   database = snowflake_database.aml.name
   name     = each.key
 }
