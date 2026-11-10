@@ -19,8 +19,8 @@ output "azure_consent_url" {
   value = local.lake_azure.azure_consent_url
 }
 
-# The app's service principal in Entra is named by the part before the underscore and timestamp
-# (`<APP_NAME>_<timestamp>`); infra/session gives it read access to the lake.
-output "azure_service_principal" {
-  value = replace(local.lake_azure.azure_multi_tenant_app_name, "/_[0-9]+$/", "")
+# The app's client ID, taken from the consent URL's `client_id` parameter: infra/session finds the service principal
+# by it, since display names are not unique in a tenant.
+output "azure_client_id" {
+  value = regex("client_id=([0-9a-fA-F-]{36})", local.lake_azure.azure_consent_url)[0]
 }

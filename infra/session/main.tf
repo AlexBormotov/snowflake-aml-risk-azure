@@ -72,8 +72,8 @@ resource "azurerm_role_assignment" "lake_writer" {
 }
 
 data "azuread_service_principal" "snowflake" {
-  count        = var.snowflake_service_principal == "" ? 0 : 1
-  display_name = var.snowflake_service_principal
+  count     = var.snowflake_client_id == "" ? 0 : 1
+  client_id = var.snowflake_client_id
 }
 
 resource "azurerm_role_assignment" "snowflake_reader" {

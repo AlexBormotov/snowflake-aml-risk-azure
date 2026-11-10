@@ -48,8 +48,8 @@ Each is assumed by committed code; a failure in the window means a fix there, re
 - WU-11: the workspace creator is Synapse Administrator, so the operator can submit Spark jobs without a Synapse
   role assignment in Terraform.
 - WU-11: `create user [<factory name>] from external provider` finds the factory's managed identity by name.
-- WU-11: Snowflake's service principal is found in Entra by the part of `AZURE_MULTI_TENANT_APP_NAME` before the
-  underscore (Snowflake docs); the `blob.core.windows.net` volume URL works for the HNS lake account.
+- WU-11: the external volume's `AZURE_CONSENT_URL` carries the app's `client_id` parameter, and Snowflake's service
+  principal is found in Entra by it; the `blob.core.windows.net` volume URL works for the HNS lake account.
 - WU-11: `az group update --set tags.expires_at=...` changes one tag and keeps the others.
 - WU-12: CDC can be enabled on the free-offer database and its built-in capture scheduler captures within
   `apply_and_capture`'s 180 s timeout (locally SQL Agent captures).

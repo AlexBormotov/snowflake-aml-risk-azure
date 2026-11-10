@@ -82,15 +82,15 @@ def client_ip() -> str:
         return str(ipaddress.IPv4Address(response.read().decode().strip()))
 
 
-def snowflake_service_principal() -> str:
+def snowflake_client_id() -> str:
     """Empty until infra/snowflake is applied and consent is given; the session then skips Snowflake's lake role."""
     result = subprocess.run(
-        ["terraform", "-chdir=infra/snowflake", "output", "-raw", "azure_service_principal"],
+        ["terraform", "-chdir=infra/snowflake", "output", "-raw", "azure_client_id"],
         capture_output=True,
         text=True,
     )
     if result.returncode != 0 or not result.stdout.strip():
-        print("no Snowflake service principal yet (make sf-test, then consent): Snowflake cannot read the lake")
+        print("no Snowflake client ID yet (make sf-test, then consent): Snowflake cannot read the lake")
         return ""
     return result.stdout.strip()
 
@@ -118,7 +118,7 @@ def up() -> None:
         "-auto-approve",
         f"-var=expires_at={format_time(first_expiry(datetime.now(UTC)))}",
         f"-var=client_ip={client_ip()}",
-        f"-var=snowflake_service_principal={snowflake_service_principal()}",
+        f"-var=snowflake_client_id={snowflake_client_id()}",
     )
     grant_pipeline(session_outputs())
     # Read back: on a re-run the group keeps the expiry it already had (Terraform ignores the tag after creation).

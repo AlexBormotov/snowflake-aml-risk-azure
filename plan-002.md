@@ -260,7 +260,7 @@ touches a file outside the lists above.
     lake agree without either stack reading the other's state.
   - The external volume uses `azure://<account>.blob.core.windows.net/silver/`, the form Snowflake documents; the
     research note's `.dfs.` form is only required for remote catalogs such as Unity Catalog.
-  - Snowflake's lake role is created only when `infra/snowflake` has an output for its service principal; before
+  - Snowflake's lake role is created only when `infra/snowflake` has an output for its app's client ID; before
     consent `make up` still works and says Snowflake cannot read the lake.
   - The pipeline identity gets `select` and `execute` at database scope, not on schemas: `make demo` drops and
     recreates the `etl` schema (D5), which drops schema grants (a mutation to schema scope turns the test red). It
@@ -269,3 +269,11 @@ touches a file outside the lists above.
   - Leftover fixtures follow the CLI's JSON shape but are written by hand, not recorded; the window confirms them.
   - SQL firewall rules sit on the persistent server: if the auto-destroy workflow deletes the group instead of
     `make down`, they remain until the next `make up` or `make down`, which still holds them in state.
+  - Security review after the commit, approved by owner 2026-11-10:
+    - Snowflake's service principal is looked up by the app's client ID, parsed from the consent URL, not by display
+      name: display names are not unique in a tenant, so a look-alike app could have received the lake role.
+      `snowflake_client_id` accepts only a GUID; a `terraform test` run passing a name expects the validation to fail.
+    - Accepted risk: the `0.0.0.0` "Azure services" SQL firewall rule admits connections from any Azure tenant. The
+      server allows Entra authentication only, so a caller still needs a token for this tenant with a database user,
+      and the rule exists only during a session. The alternatives (ADF managed virtual network with a private
+      endpoint, or a self-hosted integration runtime on a VM) bill by the hour and exceed the session budget.

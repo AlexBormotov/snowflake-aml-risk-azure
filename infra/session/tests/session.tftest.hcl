@@ -128,13 +128,13 @@ run "identities_have_data_access_only_where_needed" {
   }
   assert {
     condition     = length(azurerm_role_assignment.snowflake_reader) == 0
-    error_message = "no Snowflake role assignment before its service principal is named"
+    error_message = "no Snowflake role assignment before its client ID is known"
   }
 }
 
-run "snowflake_reads_the_lake_once_its_principal_is_named" {
+run "snowflake_reads_the_lake_once_its_client_id_is_known" {
   variables {
-    snowflake_service_principal = "snowflakeapp"
+    snowflake_client_id = "44444444-4444-4444-4444-444444444444"
   }
   assert {
     condition = (
@@ -143,6 +143,14 @@ run "snowflake_reads_the_lake_once_its_principal_is_named" {
     )
     error_message = "Snowflake's principal must get read-only access to the lake"
   }
+}
+
+run "snowflake_principal_is_never_looked_up_by_name" {
+  command = plan
+  variables {
+    snowflake_client_id = "snowflakeapp"
+  }
+  expect_failures = [var.snowflake_client_id]
 }
 
 run "pipeline_runs_one_at_a_time_against_the_bootstrap_source" {

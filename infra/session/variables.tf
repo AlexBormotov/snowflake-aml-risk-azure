@@ -13,8 +13,14 @@ variable "client_ip" {
   type        = string
 }
 
-variable "snowflake_service_principal" {
-  description = "Display name of Snowflake's service principal after consent (infra/snowflake output); empty until then."
+variable "snowflake_client_id" {
+  description = "Client ID of Snowflake's app after consent (infra/snowflake output azure_client_id); empty until then."
   type        = string
   default     = ""
+
+  validation {
+    # A client ID, never a display name: names are not unique, so a look-alike app could get the lake role.
+    condition     = var.snowflake_client_id == "" || can(regex("^[0-9a-fA-F]{8}-([0-9a-fA-F]{4}-){3}[0-9a-fA-F]{12}$", var.snowflake_client_id))
+    error_message = "snowflake_client_id must be empty or a GUID."
+  }
 }
