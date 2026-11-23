@@ -26,6 +26,7 @@ GENERATED = Path("data/generated")
 ADF_API = "api-version=2018-06-01"
 ADF_DONE = {"Succeeded", "Failed", "Cancelled"}
 SPARK_DONE = {"success", "dead", "killed", "error"}
+SPARK_STARTING = {"not_started", "starting"}  # Livy batch states while the pool's nodes start
 
 
 def ttl_warning(expires_at: datetime, now: datetime) -> str | None:
@@ -86,14 +87,15 @@ def run_pipeline(outputs: dict[str, str]) -> None:
         raise RuntimeError(f"pipeline run {run_id} ended {status}")
 
 
-def run_spark(outputs: dict[str, str]) -> None:
+def run_spark_job(outputs: dict[str, str], main: Path, *arguments: str) -> float:
+    """Run `main` with the spark_jobs package on the session pool; returns seconds from submit to running (A5)."""
     account = outputs["lake_storage_account_name"]
     with tempfile.TemporaryDirectory() as tmp:
         package = Path(tmp, "spark_jobs.zip")
         with zipfile.ZipFile(package, "w") as archive:
             for source in Path("spark_jobs").glob("*.py"):
                 archive.write(source, f"spark_jobs/{source.name}")
-        for local, name in ((Path("spark_jobs/synapse_main.py"), "synapse_main.py"), (package, "spark_jobs.zip")):
+        for local, name in ((main, main.name), (package, "spark_jobs.zip")):
             session.az(
                 "storage", "blob", "upload", "--account-name", account, "--container-name", "synapse",
                 "--name", f"jobs/{name}", "--file", str(local), "--auth-mode", "login", "--overwrite",
@@ -101,18 +103,27 @@ def run_spark(outputs: dict[str, str]) -> None:
     pool = ("--workspace-name", outputs["synapse_workspace_name"], "--spark-pool-name", outputs["spark_pool_name"])
     jobs = _abfss("synapse", account, "jobs")
     submitted = session.az(
-        "synapse", "spark", "job", "submit", *pool, "--name", "bronze_to_silver", "--language", "PySpark",
-        "--main-definition-file", f"{jobs}/synapse_main.py", "--python-files", f"{jobs}/spark_jobs.zip",
-        "--executors", "2", "--executor-size", "Small",
-        "--arguments", _abfss("bronze", account), _abfss("silver", account),
+        "synapse", "spark", "job", "submit", *pool, "--name", main.stem, "--language", "PySpark",
+        "--main-definition-file", f"{jobs}/{main.name}", "--python-files", f"{jobs}/spark_jobs.zip",
+        "--executors", "2", "--executor-size", "Small", "--arguments", *arguments,
     )  # fmt: skip
+    submitted_at = time.monotonic()
     livy_id = str(json.loads(submitted)["id"])
     show = ("synapse", "spark", "job", "show", *pool, "--livy-id", livy_id, "--query", "state", "--output", "tsv")
+    running_after = None
     while (state := session.az(*show)) not in SPARK_DONE:
+        if running_after is None and state not in SPARK_STARTING:
+            running_after = time.monotonic() - submitted_at
         print(f"spark job {livy_id}: {state}", flush=True)
         time.sleep(POLL_S)
     if state != "success":
         raise RuntimeError(f"spark job {livy_id} ended {state}")
+    return running_after if running_after is not None else time.monotonic() - submitted_at
+
+
+def run_spark(outputs: dict[str, str]) -> None:
+    account = outputs["lake_storage_account_name"]
+    run_spark_job(outputs, Path("spark_jobs/synapse_main.py"), _abfss("bronze", account), _abfss("silver", account))
 
 
 def refresh_silver() -> None:

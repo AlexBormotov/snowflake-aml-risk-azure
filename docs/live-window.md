@@ -7,6 +7,7 @@ committed; a row is ticked only after the check has run green and its negative c
 
 | Unit | Command | Expect | Negative control |
 |---|---|---|---|
+| WU-09 | `make up && make smoke`, then `make down` (after `make bootstrap`) | `make up` creates the pool (Spark quota above zero); the report prints Java 11, Spark 3.5.x, `Delta-Lake/3.2.x`, the table features, the cold start (to `docs/cost-report.md`) and `3 of 3 core tables captured`, exit 0 | none in the window; locally `tests/spark/test_smoke_job.py` |
 | WU-03 | `make sf-ping` | prints `account=<org>-<account>` | none |
 | WU-04 | `make sf-test` | apply succeeds, follow-up plan empty, `tests/snowflake` green | set `role_segments.AML_ANALYST = ["RETAIL", "SME"]`, apply: the row test goes red |
 | WU-06 | `make load-dev TARGET=snowflake` | every table prints `ok`, exit 0 | none in the window; covered locally by `test_load_reports_mismatch_when_raw_differs_from_silver` |
@@ -19,6 +20,8 @@ committed; a row is ticked only after the check has run green and its negative c
 
 Order: `make bootstrap` runs before `make sf-test`, because `infra/snowflake` keeps its state in the bootstrap
 storage account (`.secrets/backend.hcl`).
+The window starts with `make az-login`, `make bootstrap`, `make up`, `make smoke`, `make down` (A5): a zero Spark
+quota or a free database without CDC stops the window there.
 
 ## Facts not verifiable locally
 
@@ -44,6 +47,8 @@ Each is assumed by committed code; a failure in the window means a fix there, re
 - WU-10: the budget accepts a start date of the first of the current month.
 - WU-10: the azurerm backend with `use_azuread_auth` works against a storage account with shared keys disabled,
   given Storage Blob Data Contributor (role propagation up to 10 minutes).
+- WU-09: the Synapse driver's Python sees the `--python-files` zip, and `deltalake` reads the smoke table's
+  protocol and history from the `synapse` container (the workspace's default filesystem).
 - WU-11: a Synapse workspace accepts `azuread_authentication_only = true` without a SQL administrator login, and a
   default ADLS Gen2 filesystem on an account with shared keys disabled.
 - WU-11: the workspace creator is Synapse Administrator, so the operator can submit Spark jobs without a Synapse

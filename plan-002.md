@@ -25,7 +25,7 @@ SQL Server stand-in `mcr.microsoft.com/mssql/server:2022-CU27-GDR1-ubuntu-22.04`
 
 | Unit | Local check (free) | Live red check (window) |
 |---|---|---|
-| WU-09 | `bash -n` and shellcheck of the smoke script | quota, cold start, CDC on the free database |
+| WU-09 | `tests/spark/test_smoke_job.py` (A5) | quota, cold start, CDC on the free database |
 | WU-10 | `terraform validate`, `terraform test` with mock providers | past `expires_at` group deleted within 15 min; budget $12 |
 | WU-11 | `terraform test`; unit tests for TTL and the leftover check | `make up && make down`, leftover check finds nothing |
 | WU-12 | CDC, watermark and replay against SQL Server 2022 in Docker | second run lands zero rows; replay adds no duplicates |
@@ -299,3 +299,18 @@ touches a file outside the lists above.
     containers, because the source reset restarts window ids and a second demo in one session would mix runs.
   - The reconciler takes `--source-db` as the alternative to `--control`, and reads the silver Delta table from the
     lake through `deltalake` with the Azure CLI credential.
+- **A5 (WU-09, 2026-11-23), approved by owner.** The smoke test runs on the session stack instead of a script of its
+  own: `scripts/smoke.py`, Makefile `smoke`, `spark_jobs/smoke_job.py`, `tests/spark/test_smoke_job.py`, and the
+  Spark submit in `scripts/demo.py` moved into `run_spark_job`, shared by both. Replaces `scripts/azure-smoke.sh`.
+  - Why: `az synapse workspace create` requires a SQL administrator login and password, against D7; and the script
+    would duplicate `infra/session` (lake, workspace, pool, roles, firewall) in a second place that can drift. The
+    dev image has no shellcheck, so the planned local check could not run without another image change.
+  - Window order: `make az-login`, `make bootstrap` (free when idle), `make up`, `make smoke`, `make down`, then the
+    other rows of `docs/live-window.md`. A zero Spark quota shows as `make up` failing to create the pool, after the
+    bootstrap already exists; `make teardown` removes it.
+  - `make smoke` submits `smoke_job.py` on the pool; the job writes one row (Java and Spark versions) as a new Delta
+    table in the `synapse` container. The script reads the table back through `deltalake`: the row, the Delta version
+    from the commit's `engineInfo`, the protocol and table features (deletion vectors on by default or not) and the
+    table properties. Cold start is submit to the first poll past `starting` (15 s resolution). It then resets the
+    source database (D5) and requires CDC enabled with a change table per core table; otherwise exit 1.
+  - Local check: the job and the report run against local Spark and Delta (Java 11, Spark 3.5.5, Delta 3.2.1).
