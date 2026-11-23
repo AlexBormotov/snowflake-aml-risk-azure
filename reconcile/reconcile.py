@@ -1,7 +1,8 @@
 """Reconcile core banking transactions per business date across source, silver and mart.
 
 Each layer yields, per booking date, (row count, sum(amount_minor), key checksum) of live transactions:
-  source  control totals the generator computed from source state after the last batch
+  source  the source database (--source-db, the Azure session) or the control totals the generator computed from
+          source state after the last batch (--control, the local slice)
   silver  the Delta silver table (current view)
   mart    mart_customer_account_daily, debit side (every transfer has exactly one debit account)
 Comparison is exact integer equality. One audit row per layer pair and date goes to AUDIT.RECONCILIATION with both
@@ -50,8 +51,25 @@ def source_totals(control_totals_path: str) -> dict[date, Totals]:
     }
 
 
+# Same key checksum as generator.checksum.key_hash: the first 15 hex digits of md5 of the key's text form, read as a
+# big-endian integer after a leading 0 pads them to 8 bytes.
+SOURCE_DB_TOTALS_SQL = """
+select booking_date, count(*), sum(amount_minor),
+    sum(convert(decimal(38, 0), convert(bigint, convert(varbinary(8),
+        '0' + left(convert(char(32), hashbytes('MD5', convert(varchar(20), transaction_id)), 2), 15), 2))))
+from dbo.transactions
+group by booking_date
+"""
+
+
+def source_db_totals(conn) -> dict[date, Totals]:
+    return {row[0]: (int(row[1]), int(row[2]), int(row[3])) for row in conn.execute(SOURCE_DB_TOTALS_SQL).fetchall()}
+
+
 def silver_totals(silver_transactions: str) -> dict[date, Totals]:
-    table = DeltaTable(silver_transactions).to_pyarrow_table(
+    # On the session lake (abfss://), as the `az login` identity.
+    options = {"use_azure_cli": "true"} if silver_transactions.startswith("abfss://") else None
+    table = DeltaTable(silver_transactions, storage_options=options).to_pyarrow_table(
         columns=["transaction_id", "amount_minor", "booking_date", "_is_deleted"]
     )
     table = table.filter(pc.invert(table["_is_deleted"]))
@@ -131,17 +149,29 @@ def _connect(target: str):
     return conn, "MART.MART_CUSTOMER_ACCOUNT_DAILY", "AUDIT", "%s"
 
 
+def _source_db_totals() -> dict[date, Totals]:
+    from source_db.connection import connect
+
+    conn = connect()
+    try:
+        return source_db_totals(conn)
+    finally:
+        conn.close()
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description="Reconcile source, silver and mart totals per business date.")
     parser.add_argument("--target", choices=["postgres", "snowflake"], required=True)
-    parser.add_argument("--control", required=True, help="control_totals.parquet from the generator")
+    source = parser.add_mutually_exclusive_group(required=True)
+    source.add_argument("--control", help="control_totals.parquet from the generator")
+    source.add_argument("--source-db", action="store_true", help="query the core banking source database")
     parser.add_argument("--silver", required=True, help="silver root holding the transactions Delta table")
     args = parser.parse_args()
 
     conn, mart, audit, placeholder = _connect(args.target)
     cursor = conn.cursor()
     layers = {
-        "source": source_totals(args.control),
+        "source": _source_db_totals() if args.source_db else source_totals(args.control),
         "silver": silver_totals(f"{args.silver}/transactions"),
         "mart": mart_totals(cursor, mart),
     }

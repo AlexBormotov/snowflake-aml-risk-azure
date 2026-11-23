@@ -277,3 +277,25 @@ touches a file outside the lists above.
       server allows Entra authentication only, so a caller still needs a token for this tenant with a database user,
       and the rule exists only during a session. The alternatives (ADF managed virtual network with a private
       endpoint, or a self-hosted integration runtime on a VM) bill by the hour and exceed the session budget.
+- **A4 (WU-13, 2026-11-23), approved by owner.**
+  - Files beyond the WU-13 list: `infra/snowflake/roles.tf` (`CREATE VIEW` on `SILVER` for `TRANSFORMER`),
+    `tests/scripts/test_demo.py` (TTL warning), `tests/reconcile/test_source_db_totals.py` (T-SQL against the local
+    SQL Server), `docs/live-window.md`. Added while implementing: `tests/scripts/test_refresh_silver.py` (view and
+    Iceberg SQL) and one test in `tests/spark/test_bronze_to_silver.py` (the Synapse entry point builds the same
+    silver through Hadoop file listing).
+  - Silver in Snowflake is a view over each Iceberg table: `SILVER.<T>_DELTA` (Delta Direct) and `SILVER.<T>`
+    selecting every column by the exact name `DESCRIBE` reports, aliased unquoted. Spark writes lowercase column
+    names, and whether unquoted references resolve against them on a Delta-based Iceberg table is not documented
+    (Snowflake documents case-insensitive resolution only for catalog-linked databases). The view keeps the dbt
+    models unchanged either way.
+  - `spark_jobs/synapse_main.py` lists bronze files through Spark's Hadoop file system: `bronze_to_silver.run` globs a
+    local path. It reuses `merge_batch` and `KEYS` unchanged; `spark_jobs` is shipped as a zip with
+    `az synapse spark job submit --python-files`, and the job runs on the driver plus 2 Small executors (the pool's 3
+    nodes).
+  - The ADF pipeline is started and polled through `az rest` on the ARM API (`createRun`, `pipelineruns`), so the dev
+    image needs no `datafactory` CLI extension.
+  - `make demo` seeds every batch, then runs the pipeline once: one net-change window per table. Vault history per
+    batch stays covered by `make demo-local`. At its start it deletes `core_banking/` in the `bronze` and `silver`
+    containers, because the source reset restarts window ids and a second demo in one session would mix runs.
+  - The reconciler takes `--source-db` as the alternative to `--control`, and reads the silver Delta table from the
+    lake through `deltalake` with the Azure CLI credential.

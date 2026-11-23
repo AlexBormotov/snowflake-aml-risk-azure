@@ -14,6 +14,7 @@ committed; a row is ticked only after the check has run green and its negative c
 | WU-08 | `make reconcile TARGET=snowflake` | every audit row matches, exit 0 | add one cent to a mart row: exit 1, `first differing layer: mart` |
 | WU-10 | `make az-login && make bootstrap`, then `make bootstrap-test` | apply succeeds; the tagged expired group is gone within 15 min; budget `aml-monthly` is 12 | the expired group without `managed_by` survives (in the script); locally 10 mutations each turn `terraform test` red |
 | WU-11 | `make sf-test`, open `terraform -chdir=infra/snowflake output -raw azure_consent_url` once, then `make up && make down` | apply succeeds, `make down` exits 0 with `no leftovers outside the persistent set` | `az storage account create` of one stray account in a new group, then `make check-leftovers`: exit 1 naming it; locally 10 Terraform and 5 Python mutations go red |
+| WU-13 | `make up && make demo && make down` with `SCALE=small`, one session | every step logs its wall time; reconcile exits 0 with source read from Azure SQL; `make down` exits 0; numbers go to `docs/cost-report.md` | add one cent to a mart row and rerun `python -m reconcile.reconcile --target snowflake --source-db --silver <abfss silver>`: exit 1, `first differing layer: mart`; locally the TTL warning fires at 9 minutes and not at 11, and the T-SQL checksum mutation goes red |
 | WU-12 | ADF pipeline run twice in a session (`make demo` ingestion step) | first run lands every table, second lands nothing; re-running a landed window and merging leaves silver unchanged | none in the window; covered locally by `tests/source_db` |
 
 Order: `make bootstrap` runs before `make sf-test`, because `infra/snowflake` keeps its state in the bootstrap
@@ -58,3 +59,10 @@ Each is assumed by committed code; a failure in the window means a fix there, re
   generator's schema (asserted); ADF's own type mapping is unverified.
 - WU-12: a Lookup on a stored procedure (`etl.open_window`) returns its result set as `firstRow`; `@{...}`
   interpolation works in a Copy `sqlReaderQuery` expression.
+- WU-13: `create iceberg table ... catalog = 'AML_DELTA' base_location = 'core_banking/<table>/'` reads the Delta
+  table Synapse wrote, and `DESCRIBE TABLE` on it lists the Delta column names, which the `SILVER.<T>` views quote.
+- WU-13: `az synapse spark job submit --python-files` puts the zip on the job's Python path, and the Synapse workspace
+  identity reads and writes the lake through its Storage Blob Data Contributor role.
+- WU-13: `az rest` replaces `{subscriptionId}` and the ARM `createRun` and `pipelineruns` calls start and report the
+  ADF run.
+- WU-13: `deltalake` reads `abfss://` with `use_azure_cli`, through the same `az login` as the other steps.

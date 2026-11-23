@@ -8,8 +8,9 @@ locals {
     LOADER = { RAW = ["USAGE", "CREATE TABLE", "CREATE STAGE", "CREATE FILE FORMAT"] }
     TRANSFORMER = {
       RAW = ["USAGE"]
-      # Iceberg tables over the Delta silver lake (PLAN-002 D3); clear PII, so no other role reads this schema.
-      SILVER     = ["USAGE", "CREATE ICEBERG TABLE"]
+      # Iceberg tables over the Delta silver lake and the views dbt reads (PLAN-002 D3, A4); clear PII, so no
+      # other role reads this schema.
+      SILVER     = ["USAGE", "CREATE ICEBERG TABLE", "CREATE VIEW"]
       VAULT      = ["USAGE", "CREATE TABLE", "CREATE VIEW"]
       MART       = ["USAGE", "CREATE TABLE", "CREATE VIEW"]
       AUDIT      = ["USAGE", "CREATE TABLE", "CREATE VIEW"]

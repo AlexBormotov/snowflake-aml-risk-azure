@@ -48,7 +48,7 @@ SILVER := data/silver/core_banking
 DBT := uv run --frozen dbt
 
 .PHONY: dev-image pg-up pg-down mssql-up mssql-down lint format test gen spark load-dev dbt-build demo-local reconcile \
-	sf-ping sf-test az-login bootstrap bootstrap-test up extend down check-leftovers teardown
+	sf-ping sf-test az-login bootstrap bootstrap-test up extend demo down check-leftovers teardown
 
 dev-image:
 	docker build -q -f docker/dev.Dockerfile -t $(DEV_IMAGE) . >/dev/null
@@ -150,6 +150,10 @@ up: dev-image
 
 extend: dev-image
 	$(IN_AZURE) uv run --frozen python -m scripts.session extend
+
+# One pass of the slice in the session: seed the source, ADF, Spark, Snowflake silver, dbt, reconcile (WU-13).
+demo: dev-image
+	$(IN_AZURE) uv run --frozen python -m scripts.demo --scale $(SCALE) --seed $(SEED)
 
 # Destroys the session stack, waits for groups still deleting, then fails on anything left outside aml-bootstrap.
 down: dev-image

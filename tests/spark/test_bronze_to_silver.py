@@ -10,6 +10,7 @@ from generator.config import Scale
 from generator.core_banking import OP_DELETE, generate
 from spark_jobs.bronze_to_silver import KEYS, current_view, key_checksum, run
 from spark_jobs.session import get_spark
+from spark_jobs.synapse_main import run_lake
 
 TINY = Scale(customers=300, transactions=3_000, mule_networks=3)
 
@@ -105,3 +106,11 @@ def test_new_source_column_arrives_without_code_change(spark, tmp_path):
     changed = set(drifted["customer_id"].to_pylist())
     flagged = {r.customer_id for r in silver.filter(F.col("risk_flag") == "HIGH").select("customer_id").collect()}
     assert flagged == changed
+
+
+def test_synapse_entry_point_lists_batches_through_hadoop_and_builds_the_same_silver(spark, lake, tmp_path):
+    silver = str(tmp_path / "silver")
+    # Bronze as a URI, so the files are listed through Hadoop as on abfss; silver as a plain path, since Delta tells
+    # file:/// and file:/ apart when it creates a table.
+    run_lake(spark, Path(lake["bronze"]).as_uri(), silver)
+    assert _fingerprint(spark, silver) == _fingerprint(spark, lake["silver"])
