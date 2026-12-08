@@ -83,6 +83,18 @@ class Postgres:
             return Totals(*(int(v) for v in cur.fetchone()))
 
 
+def snowflake_private_key():
+    """The encrypted key at SNOWFLAKE_PRIVATE_KEY_PATH, decrypted in memory (PLAN-002 A6).
+
+    Passed to the connector as a key object, not a path: under Docker Desktop on Windows the bind-mounted key file
+    reads as mode 0777, and connector 5.x refuses a key file writable by others. The key stays encrypted on disk.
+    """
+    from cryptography.hazmat.primitives import serialization
+
+    data = Path(os.environ["SNOWFLAKE_PRIVATE_KEY_PATH"]).read_bytes()
+    return serialization.load_pem_private_key(data, password=os.environ["SNOWFLAKE_PRIVATE_KEY_PASSPHRASE"].encode())
+
+
 class Snowflake:
     def __init__(self, role: str | None = None):
         import snowflake.connector
@@ -91,8 +103,7 @@ class Snowflake:
             account=os.environ["SNOWFLAKE_ACCOUNT"],
             user=os.environ["SNOWFLAKE_USER"],
             authenticator="SNOWFLAKE_JWT",
-            private_key_file=os.environ["SNOWFLAKE_PRIVATE_KEY_PATH"],
-            private_key_file_pwd=os.environ["SNOWFLAKE_PRIVATE_KEY_PASSPHRASE"],
+            private_key=snowflake_private_key(),
             role=role or os.environ.get("SNOWFLAKE_ROLE") or "LOADER",
             warehouse=os.environ.get("SNOWFLAKE_WAREHOUSE") or "AML_WH",
             database=os.environ.get("SNOWFLAKE_DATABASE") or "AML",

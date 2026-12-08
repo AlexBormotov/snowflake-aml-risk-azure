@@ -5,6 +5,8 @@ import sys
 
 import snowflake.connector
 
+from loader.load_dev import snowflake_private_key
+
 
 def main() -> int:
     required = ["SNOWFLAKE_ACCOUNT", "SNOWFLAKE_USER", "SNOWFLAKE_PRIVATE_KEY_PATH", "SNOWFLAKE_PRIVATE_KEY_PASSPHRASE"]
@@ -16,8 +18,7 @@ def main() -> int:
         account=os.environ["SNOWFLAKE_ACCOUNT"],
         user=os.environ["SNOWFLAKE_USER"],
         authenticator="SNOWFLAKE_JWT",
-        private_key_file=os.environ["SNOWFLAKE_PRIVATE_KEY_PATH"],
-        private_key_file_pwd=os.environ["SNOWFLAKE_PRIVATE_KEY_PASSPHRASE"],
+        private_key=snowflake_private_key(),
     ) as connection:
         row = (
             connection.cursor()

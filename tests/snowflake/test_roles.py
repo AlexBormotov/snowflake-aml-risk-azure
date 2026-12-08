@@ -7,6 +7,8 @@ import os
 
 import pytest
 
+from loader.load_dev import snowflake_private_key
+
 snowflake_connector = pytest.importorskip("snowflake.connector")
 
 pytestmark = pytest.mark.skipif(not os.environ.get("SNOWFLAKE_ACCOUNT"), reason="needs a live Snowflake account")
@@ -24,8 +26,7 @@ def connection():
         account=os.environ["SNOWFLAKE_ACCOUNT"],
         user=os.environ["SNOWFLAKE_USER"],
         authenticator="SNOWFLAKE_JWT",
-        private_key_file=os.environ["SNOWFLAKE_PRIVATE_KEY_PATH"],
-        private_key_file_pwd=os.environ["SNOWFLAKE_PRIVATE_KEY_PASSPHRASE"],
+        private_key=snowflake_private_key(),
         role="ACCOUNTADMIN",
         warehouse=WAREHOUSE,
     ) as conn:

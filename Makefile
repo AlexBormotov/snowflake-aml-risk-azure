@@ -123,7 +123,7 @@ reconcile: pg-up
 endif
 
 sf-ping: dev-image
-	$(IN_DEV_ENV) uv run --frozen python scripts/sf_ping.py
+	$(IN_DEV_ENV) uv run --frozen python -m scripts.sf_ping
 
 # Azure sign-in for the dev container; the token cache stays in the git-ignored .secrets/azure (PLAN-002 D7).
 az-login: dev-image

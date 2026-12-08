@@ -314,3 +314,14 @@ touches a file outside the lists above.
     table properties. Cold start is submit to the first poll past `starting` (15 s resolution). It then resets the
     source database (D5) and requires CDC enabled with a change table per core table; otherwise exit 1.
   - Local check: the job and the report run against local Spark and Delta (Java 11, Spark 3.5.5, Delta 3.2.1).
+- **A6 (live window, 2026-12-08), approved by owner.** Found by the first `make sf-ping`: `000006: Configuration
+  error: Insecure file permissions on .secrets/snowflake.p8: File is writable by group or others`. Docker Desktop on
+  Windows reports bind-mounted files as mode 0777, and `snowflake-connector-python` 5.1.0 refuses such a key file.
+  - Files: `loader/load_dev.py` (`snowflake_private_key()`: reads the encrypted key and decrypts it in memory with
+    the passphrase), `scripts/sf_ping.py` and `tests/snowflake/test_roles.py` (pass `private_key=` instead of the
+    path), Makefile `sf-ping` (`python -m scripts.sf_ping`, so the import resolves), `tests/loader/test_snowflake_key.py`
+    (a 0666 key decrypts; a wrong passphrase fails), `.env.example` (`SNOWFLAKE_ROLE`, `_WAREHOUSE`, `_DATABASE`
+    commented out: an empty value overrides dbt's `env_var()` default).
+  - dbt-snowflake and the Terraform provider read the key file themselves and are unaffected. Rejected:
+    `unsafe_skip_file_permissions_check`, which also turns off the check for the connector's other files.
+  - Live: `make sf-ping` prints `account=<org>-<account> user=<user> region=AZURE_WESTEUROPE`.
