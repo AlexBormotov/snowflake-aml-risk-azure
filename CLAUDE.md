@@ -7,6 +7,7 @@ Wiring only. The working agreement lives in `AGENTS.md`; do not duplicate it her
 @AGENTS.md
 
 - Platform: Windows 11. Use Git Bash for `make` and POSIX scripts; `.claude/skills` is a native symlink to `../.agents/skills`.
+- Azure CLI on the host (`winget install -e --id Microsoft.AzureCLI`) for `make az-login` only (PLAN-002 A7).
 - Docker Desktop must be running: `make lint`, `make test` and `make format` run inside the dev image
   (`docker/dev.Dockerfile`, Python 3.11 + Java 11 + Terraform, matching Synapse Spark 3.5).
 - Local stand-in for Snowflake: `make pg-up` starts Postgres on the Docker network `aml-net` (no host port);

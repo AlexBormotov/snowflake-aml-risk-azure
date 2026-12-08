@@ -325,3 +325,11 @@ touches a file outside the lists above.
   - dbt-snowflake and the Terraform provider read the key file themselves and are unaffected. Rejected:
     `unsafe_skip_file_permissions_check`, which also turns off the check for the connector's other files.
   - Live: `make sf-ping` prints `account=<org>-<account> user=<user> region=AZURE_WESTEUROPE`.
+- **A7 (live window, 2026-12-08), approved by owner.** The first `make az-login` failed in the browser with
+  `AADSTS530035` (blocked by the tenant's security defaults): device-code sign-in, the only flow the browserless dev
+  container can use, is what security defaults block.
+  - Files: Makefile `az-login` (the host's Azure CLI with `AZURE_CONFIG_DIR` set to `.secrets/azure` and the token
+    cache unencrypted, then `az login` in the browser), `CLAUDE.md` (the host needs the Azure CLI).
+  - The dev container keeps reading `.secrets/azure`; on Windows the CLI would otherwise encrypt the cache with
+    DPAPI, which the Linux container cannot read. The cache was already unencrypted inside the container, so nothing
+    is stored less safely than before. Rejected: turning security defaults off (drops MFA for the tenant).

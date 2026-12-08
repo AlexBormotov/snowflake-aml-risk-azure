@@ -125,9 +125,13 @@ endif
 sf-ping: dev-image
 	$(IN_DEV_ENV) uv run --frozen python -m scripts.sf_ping
 
-# Azure sign-in for the dev container; the token cache stays in the git-ignored .secrets/azure (PLAN-002 D7).
-az-login: dev-image
-	$(IN_DEV_ENV) az login --use-device-code
+# Azure sign-in on the host, in a browser: security defaults block device-code sign-in (AADSTS530035) and the dev
+# container has no browser. The token cache goes unencrypted into the git-ignored .secrets/azure, which the dev
+# container mounts and reads (PLAN-002 D7, A7). Needs the Azure CLI on the host.
+AZ_HOST := AZURE_CONFIG_DIR="$(HOST_DIR)/.secrets/azure" az
+az-login:
+	$(AZ_HOST) config set core.encrypt_token_cache=false --only-show-errors
+	$(AZ_HOST) login
 
 # Live: persistent Azure resources (state storage, auto-destroy, budget, source database), then the backend config
 # the other stacks init with.
