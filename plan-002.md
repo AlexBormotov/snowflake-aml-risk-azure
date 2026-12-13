@@ -333,3 +333,7 @@ touches a file outside the lists above.
   - The dev container keeps reading `.secrets/azure`; on Windows the CLI would otherwise encrypt the cache with
     DPAPI, which the Linux container cannot read. The cache was already unencrypted inside the container, so nothing
     is stored less safely than before. Rejected: turning security defaults off (drops MFA for the tenant).
+  - The broker is off too (`core.enable_broker_on_windows=false`): with it, the first sign-in left access and ID
+    tokens but no refresh token in `msal_token_cache.json`, and Terraform in the container failed with `Can't find
+    token from MSAL cache`. `az account clear` drops that half-written cache before signing in again.
+  - Live: after `make az-login`, `make bootstrap` in the container read the subscription and planned 13 resources.
