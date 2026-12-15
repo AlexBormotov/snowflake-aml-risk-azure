@@ -38,7 +38,7 @@ Each is assumed by committed code; a failure in the window means a fix there, re
 - WU-07: `information_schema.policy_references` and `tag_references` resolve the mart's fully qualified name as
   rendered by dbt (`"AML"."MART"."..."` or unquoted).
 - WU-10: `Microsoft.Sql/servers/databases@2025-01-01` with `useFreeLimit` creates the free serverless database in
-  `westeurope` (fallback: another region through `var.location`, recorded in `plan-002.md`).
+  `swedencentral` (A8: `westeurope` refused the trial subscription with `RequestDisallowedByAzure`).
 - WU-10: the custom role with `resourceGroups/read` and `/delete` is enough for the workflow to delete a group and
   its contents (D6 fallback: Contributor).
 - WU-10: Consumption Logic App HTTP actions authenticate with the system-assigned identity

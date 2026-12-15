@@ -3,6 +3,8 @@ provider "azurerm" {
   features {}
   # The lake has shared keys disabled, so data-plane calls authenticate with Entra ID.
   storage_use_azuread = true
+  # azurerm 5 registers no resource providers by default; a new subscription has none of these (PLAN-002 A9).
+  resource_providers_to_register = ["Microsoft.DataFactory", "Microsoft.Sql", "Microsoft.Storage", "Microsoft.Synapse"]
 }
 
 provider "azuread" {}

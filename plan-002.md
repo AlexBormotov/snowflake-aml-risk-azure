@@ -337,3 +337,26 @@ touches a file outside the lists above.
     tokens but no refresh token in `msal_token_cache.json`, and Terraform in the container failed with `Can't find
     token from MSAL cache`. `az account clear` drops that half-written cache before signing in again.
   - Live: after `make az-login`, `make bootstrap` in the container read the subscription and planned 13 resources.
+- **A8 (live window, 2026-12-13), approved by owner.** The first `make bootstrap` created the resource group, the
+  budget and the custom role, then Azure refused the storage account, the SQL server and the Logic App:
+  `RequestDisallowedByAzure: ... The selected region is currently not accepting new customers`. `westeurope` takes no
+  new trial subscriptions; this is the fallback WU-10 named.
+  - Files: `infra/bootstrap/variables.tf` (`location` defaults to `swedencentral`; the session stack takes the
+    region from the bootstrap outputs), `docs/live-window.md` (WU-10 fact).
+  - Snowflake stays in `AZURE_WESTEUROPE`: Snowflake supports an external volume in another region, and the storage
+    account pays the cross-region egress on reads (megabytes here). The cost report's estimates used `westeurope`
+    prices; the measured column is what counts.
+  - Reversed by the old default; if `swedencentral` refuses too, the next try is another region the same way.
+  - Live: in `swedencentral` the SQL server, the free database and the state account were created.
+- **A9 (live window, 2026-12-14), approved by owner.** The same run then failed on the Logic App with
+  `MissingSubscriptionRegistration: The subscription is not registered to use namespace 'Microsoft.Logic'`:
+  azurerm 5 registers no resource providers by default (`resource_provider_registrations = "none"`), and a new
+  subscription has only a few registered.
+  - Files: `infra/bootstrap/providers.tf` (`Microsoft.Logic`, `Microsoft.Sql`, `Microsoft.Storage`),
+    `infra/session/providers.tf` (`Microsoft.DataFactory`, `Microsoft.Sql`, `Microsoft.Storage`, `Microsoft.Synapse`)
+    in `resource_providers_to_register`. Registration is free and idempotent; the list names only what each stack
+    creates. Rejected: `az provider register` by hand (not reproducible on the next subscription).
+  - The state account was created, but its read-back failed twice with `404 ResourceNotFound`: the file service of a
+    new account answered only about 105 s after creation. Terraform marks the account tainted and would replace it on
+    every rerun, into the same 404. Its settings matched the code, so `terraform untaint` and a rerun finished it.
+  - Live (2026-12-15): `make bootstrap` ends with `Apply complete! Resources: 2 added, 1 changed, 0 destroyed`.
