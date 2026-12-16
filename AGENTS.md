@@ -13,7 +13,7 @@ Business goal: a single customer view across heterogeneous systems, detection of
 
 ## State
 
-Greenfield. No product code exists yet. Work follows the approval chain below; nothing is implemented ahead of an approved `plan.md`.
+The local slice works; the live Azure and Snowflake run is in progress (`docs/live-window.md`). Work follows the approval chain below; nothing is implemented ahead of an approved `plan.md`.
 
 ## Approval chain (ai-factory-kit `10-repo-standard.md`)
 
